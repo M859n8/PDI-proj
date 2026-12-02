@@ -1,0 +1,44 @@
+                       ┌──────────┐
+                       │  Vendor  │
+                       └────▲─────┘
+                            │ MADE_BY
+                       ┌────┴─────┐
+                       │ Product  │
+                       └────▲─────┘
+                            │ AFFECTS
+  ┌──────────┐         ┌────┴─────┐         ┌──────────┐
+  │ Source   │◄────────┤   CVE    ├────────►│   CWE    │
+  │(NVD/KEV/ │ (Reif.) │(cvss,kev)│  (ML /  │(hierarchy)
+  │ ML_model)│         └──────────┘   NVD)  └────┬─────┘
+  └──────────┘                                   │ EXPLOITED_BY
+                                            ┌────▼─────┐
+  ┌──────────┐         ┌──────────┐         │  CAPEC   │
+  │  Group   ├────────►│Technique │◄────────┤(patterns)│
+  └──────────┘  USES   │ (ATT&CK) │  MAPS_TO└──────────┘
+                       └────▲─────┘
+                            │ USES
+                       ┌────┴─────┐
+                       │ Software │
+                       └──────────┘
+
+Згідно з вимогами проєкту, нам потрібно побудувати єдиний граф знань 
+і експортувати його у CSV так, щоб:
+
+Були всі 8 типів вершин: CVE, CWE, CAPEC, Technique, Group, 
+Software, Vendor, Product.
+
+Були всі ключові зв'язки, включно з мостом CVE -> CWE -> CAPEC -> Technique 
+та даними з CISA KEV (позначимо на CVE прапорець is_kev = true, а також збережемо 
+це як окреме джерело факту в моделі походження!).
+
+Підтримувалися обидві моделі Provenance:
+
+Модель 1: 
+Edge Properties (для Neo4j і NebulaGraph) — на ребрах HAS_WEAKNESS (CVE -> CWE) 
+зберігаються властивості source ("NVD" або "model"), confidence (1.0 для NVD, 
+ймовірність з predict_proba для ML-моделі) та validated (true для NVD, false для ML-моделі).
+
+Модель 2: 
+Reified Statements (для Neo4j) — кожен зв'язок CVE -> CWE стає окремою 
+вершиною Statement (stmt_id, confidence, validated, created_at), яка з'єднується ребрами 
+SUBJECT (до CVE), OBJECT (до CWE) та SUPPORTED_BY (до вершини Source, наприклад NVD або ML_CWE_Classifier).

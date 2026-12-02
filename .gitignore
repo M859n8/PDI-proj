@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+pip-log.txt
+pip-delete-this-directory.txt
+.pytest_cache/
+
+#datesets
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Збережені ML-моделі (classifier_metrics.json можна залишити для звіту)
+#ml models
+models/*.joblib
+models/*.pkl
+
+# db data 
+neo4j_data/
+neo4j_logs/
+nebula_data/
+nebula_logs/
+*.dump
+
+#system files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+.env
