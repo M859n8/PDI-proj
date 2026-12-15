@@ -1,0 +1,364 @@
+version: v2
+description: CTI Knowledge Graph Bulk Import (nebula_ready)
+removeTempFiles: false
+clientSettings:
+  retry: 3
+  concurrency: 10
+  channelBufferSize: 128
+  space: cti_graph
+  connection:
+    user: root
+    password: nebula
+    address: nebula-graphd:9669
+  postStart:
+    commands: |
+      USE cti_graph;
+    afterPeriod: 2s
+  preStop:
+    commands: |
+      SUBMIT JOB STATS;
+    afterPeriod: 2s
+
+logPath: /data/import.log
+
+files:
+  # ================= ВЕРШИНИ (8 TAGS) =================
+  - path: /data/nodes/cve.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: vertex
+      vertex:
+        vid:
+          index: 0
+          type: string
+        tags:
+          - name: CVE
+            props:
+              - name: cvss_score
+                type: double
+                index: 1
+              - name: is_kev
+                type: bool
+                index: 2
+              - name: published
+                type: string
+                index: 3
+              - name: description
+                type: string
+                index: 4
+
+  - path: /data/nodes/cwe.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: vertex
+      vertex:
+        vid:
+          index: 0
+          type: string
+        tags:
+          - name: CWE
+            props:
+              - name: name
+                type: string
+                index: 1
+
+  - path: /data/nodes/capec.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: vertex
+      vertex:
+        vid:
+          index: 0
+          type: string
+        tags:
+          - name: CAPEC
+            props:
+              - name: name
+                type: string
+                index: 1
+              - name: severity
+                type: string
+                index: 2
+
+  - path: /data/nodes/technique.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: vertex
+      vertex:
+        vid:
+          index: 0
+          type: string
+        tags:
+          - name: Technique
+            props:
+              - name: name
+                type: string
+                index: 1
+              - name: tactics
+                type: string
+                index: 2
+
+  - path: /data/nodes/group.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: vertex
+      vertex:
+        vid:
+          index: 0
+          type: string
+        tags:
+          - name: group
+            props:
+              - name: name
+                type: string
+                index: 1
+
+  - path: /data/nodes/software.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: vertex
+      vertex:
+        vid:
+          index: 0
+          type: string
+        tags:
+          - name: Software
+            props:
+              - name: name
+                type: string
+                index: 1
+              - name: type
+                type: string
+                index: 2
+
+  - path: /data/nodes/vendor.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: vertex
+      vertex:
+        vid:
+          index: 0
+          type: string
+        tags:
+          - name: Vendor
+            props: []
+
+  - path: /data/nodes/product.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: vertex
+      vertex:
+        vid:
+          index: 0
+          type: string
+        tags:
+          - name: Product
+            props:
+              - name: name
+                type: string
+                index: 1
+              - name: vendor
+                type: string
+                index: 2
+
+  # ================= РЕБРА (7 EDGES) =================
+  - path: /data/edges/cve_has_cwe.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: edge
+      edge:
+        name: HAS_WEAKNESS
+        srcVID:
+          index: 0
+          type: string
+        dstVID:
+          index: 1
+          type: string
+        props:
+          - name: source
+            type: string
+            index: 2
+          - name: confidence
+            type: double
+            index: 3
+          - name: validated
+            type: bool
+            index: 4
+
+  - path: /data/edges/cve_affects_product.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: edge
+      edge:
+        name: AFFECTS
+        srcVID:
+          index: 0
+          type: string
+        dstVID:
+          index: 1
+          type: string
+        props: []
+
+  - path: /data/edges/product_made_by_vendor.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: edge
+      edge:
+        name: MADE_BY
+        srcVID:
+          index: 0
+          type: string
+        dstVID:
+          index: 1
+          type: string
+        props: []
+
+  - path: /data/edges/cwe_child_of_cwe.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: edge
+      edge:
+        name: CHILD_OF
+        srcVID:
+          index: 0
+          type: string
+        dstVID:
+          index: 1
+          type: string
+        props: []
+
+  - path: /data/edges/cwe_to_capec.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: edge
+      edge:
+        name: EXPLOITED_BY
+        srcVID:
+          index: 0
+          type: string
+        dstVID:
+          index: 1
+          type: string
+        props: []
+
+  - path: /data/edges/capec_to_technique.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: edge
+      edge:
+        name: MAPS_TO
+        srcVID:
+          index: 0
+          type: string
+        dstVID:
+          index: 1
+          type: string
+        props: []
+
+  - path: /data/edges/group_uses_technique.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: edge
+      edge:
+        name: USES
+        srcVID:
+          index: 0
+          type: string
+        dstVID:
+          index: 1
+          type: string
+        props: []
+
+  - path: /data/edges/software_uses_technique.csv
+    failDataPath: /data/err
+    batchSize: 500
+    type: csv
+    csv:
+      withHeader: false
+      withLabel: false
+    schema:
+      type: edge
+      edge:
+        name: USES
+        srcVID:
+          index: 0
+          type: string
+        dstVID:
+          index: 1
+          type: string
+        props: []

@@ -1,6 +1,6 @@
 import csv
 from pathlib import Path
-
+# ЦЕ ДЛЯ ДЕБАГУ 
 NODES = Path("data/processed/nodes")
 EDGES = Path("data/processed/edges")
 
