@@ -1,0 +1,181 @@
+services:
+  # ==========================================
+  # 1. NEO4J (Модель 1: Edge Properties)
+  # ==========================================
+  neo4j-edge:
+    image: neo4j:5-community
+    container_name: neo4j-edge
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    environment:
+      - NEO4J_AUTH=neo4j/password123
+      - NEO4J_server_memory_heap_initial__size=1G
+      - NEO4J_server_memory_heap_max__size=2G
+      - NEO4J_server_memory_pagecache_size=1G
+    volumes:
+      - ./volumes/neo4j_edge/data:/data
+      - ./volumes/neo4j_edge/logs:/logs
+      - ./data/processed:/import:ro
+    networks:
+      - cti-net
+
+  # ==========================================
+  # 2. NEO4J (Модель 2: Reified Statements)
+  # ==========================================
+  neo4j-reified:
+    image: neo4j:5-community
+    container_name: neo4j-reified
+    ports:
+      - "7475:7474"
+      - "7688:7687"
+    environment:
+      - NEO4J_AUTH=neo4j/password123
+      - NEO4J_server_memory_heap_initial__size=1G
+      - NEO4J_server_memory_heap_max__size=2G
+      - NEO4J_server_memory_pagecache_size=1G
+    volumes:
+      - ./volumes/neo4j_reified/data:/data
+      - ./volumes/neo4j_reified/logs:/logs
+      - ./data/processed:/import:ro
+    networks:
+      - cti-net
+
+  # ==========================================
+  # 3. NEBULAGRAPH CLUSTER (1 metad, 1 graphd, 3 storaged)
+  # ==========================================
+  nebula-metad0:
+    image: vesoft/nebula-metad:v3.8.0
+    container_name: nebula-metad0
+    environment:
+      USER: root
+    command:
+      - --meta_server_addrs=nebula-metad0:9559
+      - --local_ip=nebula-metad0
+      - --ws_ip=nebula-metad0
+      - --port=9559
+      - --ws_http_port=19559
+      - --data_path=/data/meta
+      - --log_dir=/logs
+      - --v=0
+      - --minloglevel=2
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://nebula-metad0:19559/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - ./volumes/nebula/metad0:/data/meta
+    networks:
+      - cti-net
+
+  nebula-storaged0:
+    image: vesoft/nebula-storaged:v3.8.0
+    container_name: nebula-storaged0
+    environment:
+      USER: root
+    command:
+      - --meta_server_addrs=nebula-metad0:9559
+      - --local_ip=nebula-storaged0
+      - --ws_ip=nebula-storaged0
+      - --port=9779
+      - --ws_http_port=19779
+      - --data_path=/data/storage
+      - --log_dir=/logs
+      - --v=0
+      - --minloglevel=2
+    depends_on:
+      nebula-metad0:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://nebula-storaged0:19779/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - ./volumes/nebula/storaged0:/data/storage
+    networks:
+      - cti-net
+
+  nebula-storaged1:
+    image: vesoft/nebula-storaged:v3.8.0
+    container_name: nebula-storaged1
+    environment:
+      USER: root
+    command:
+      - --meta_server_addrs=nebula-metad0:9559
+      - --local_ip=nebula-storaged1
+      - --ws_ip=nebula-storaged1
+      - --port=9779
+      - --ws_http_port=19779
+      - --data_path=/data/storage
+      - --log_dir=/logs
+      - --v=0
+      - --minloglevel=2
+    depends_on:
+      nebula-metad0:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://nebula-storaged1:19779/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - ./volumes/nebula/storaged1:/data/storage
+    networks:
+      - cti-net
+
+  nebula-storaged2:
+    image: vesoft/nebula-storaged:v3.8.0
+    container_name: nebula-storaged2
+    environment:
+      USER: root
+    command:
+      - --meta_server_addrs=nebula-metad0:9559
+      - --local_ip=nebula-storaged2
+      - --ws_ip=nebula-storaged2
+      - --port=9779
+      - --ws_http_port=19779
+      - --data_path=/data/storage
+      - --log_dir=/logs
+      - --v=0
+      - --minloglevel=2
+    depends_on:
+      nebula-metad0:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://nebula-storaged2:19779/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - ./volumes/nebula/storaged2:/data/storage
+    networks:
+      - cti-net
+
+  nebula-graphd:
+    image: vesoft/nebula-graphd:v3.8.0
+    container_name: nebula-graphd
+    environment:
+      USER: root
+    command:
+      - --meta_server_addrs=nebula-metad0:9559
+      - --local_ip=nebula-graphd
+      - --ws_ip=nebula-graphd
+      - --port=9669
+      - --ws_http_port=19669
+      - --log_dir=/logs
+      - --v=0
+      - --minloglevel=2
+    depends_on:
+      nebula-metad0:
+        condition: service_healthy
+    ports:
+      - "9669:9669"
+      - "19669:19669"
+    networks:
+      - cti-net
+
+networks:
+  cti-net:
+    driver: bridge

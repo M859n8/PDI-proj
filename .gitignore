@@ -24,6 +24,7 @@ models/*.joblib
 models/*.pkl
 
 # db data 
+volumes/
 neo4j_data/
 neo4j_logs/
 nebula_data/
