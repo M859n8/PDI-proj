@@ -14,10 +14,25 @@ else
   CONFIG_FILE="$(pwd)/scripts/nebula_import.yaml"
 fi
 
-echo "=== Підготовка CSV без заголовків для NebulaGraph ==="
+echo "=== Preparing headerless CSV files for NebulaGraph ==="
 python3 src/05_prepare_nebula_csv.py
 
-echo "=== [1/4] Реєстрація storage-вузлів у кластері NebulaGraph ==="
+echo "=== [0/4] Starting NebulaGraph containers if not running ==="
+docker compose up -d nebula-metad0 nebula-storaged0 nebula-storaged1 nebula-storaged2 nebula-graphd
+
+echo "Waiting for nebula-graphd (port 9669) to become ready..."
+for i in $(seq 1 30); do
+  if docker run --rm --network pdi-proj_cti-net \
+    vesoft/nebula-console:v3.8.0 \
+    -addr nebula-graphd -port 9669 -u root -p nebula \
+    -e "SHOW HOSTS;" >/dev/null 2>&1; then
+    echo "NebulaGraph is ready."
+    break
+  fi
+  sleep 2
+done
+
+echo "=== [1/4] Registering storage nodes in the NebulaGraph cluster ==="
 docker run --rm -i --network pdi-proj_cti-net \
   vesoft/nebula-console:v3.8.0 \
   -addr nebula-graphd -port 9669 -u root -p nebula \
@@ -26,7 +41,7 @@ docker run --rm -i --network pdi-proj_cti-net \
 sleep 5
 
 if [[ "$MODE" == "sample" || "$CLEAN" == "--clean" ]]; then
-  echo "=== Очищення попереднього простору (${SPACE}) ==="
+  echo "=== Dropping existing space (${SPACE}) ==="
   docker run --rm -i --network pdi-proj_cti-net \
     vesoft/nebula-console:v3.8.0 \
     -addr nebula-graphd -port 9669 -u root -p nebula \
@@ -34,16 +49,16 @@ if [[ "$MODE" == "sample" || "$CLEAN" == "--clean" ]]; then
   sleep 5
 fi
 
-echo "=== [2/4] Створення простору (${SPACE}) ==="
+echo "=== [2/4] Creating space (${SPACE}) ==="
 docker run --rm -i --network pdi-proj_cti-net \
   vesoft/nebula-console:v3.8.0 \
   -addr nebula-graphd -port 9669 -u root -p nebula \
   -e "CREATE SPACE IF NOT EXISTS ${SPACE} (partition_num=12, replica_factor=1, vid_type=FIXED_STRING(256));"
 
-echo "Очікування 15 секунд для синхронізації простору..."
+echo "Waiting 15 seconds for space synchronization..."
 sleep 15
 
-echo "=== [3/4] Створення 8 тегів (TAG) та 7 ребер (EDGE) у ${SPACE} ==="
+echo "=== [3/4] Creating 8 TAGs and 7 EDGE types in ${SPACE} ==="
 docker run --rm -i --network pdi-proj_cti-net \
   vesoft/nebula-console:v3.8.0 \
   -addr nebula-graphd -port 9669 -u root -p nebula << NGQL
@@ -66,10 +81,10 @@ CREATE EDGE IF NOT EXISTS MAPS_TO ();
 CREATE EDGE IF NOT EXISTS USES ();
 NGQL
 
-echo "Очікування 12 секунд для синхронізації схеми..."
-sleep 12
+echo "Waiting 20 seconds for schema synchronization across storage nodes..."
+sleep 20
 
-echo "=== [4/4] Створення індексів у ${SPACE} ==="
+echo "=== [4/4] Creating tag indexes in ${SPACE} ==="
 docker run --rm -i --network pdi-proj_cti-net \
   vesoft/nebula-console:v3.8.0 \
   -addr nebula-graphd -port 9669 -u root -p nebula << NGQL
@@ -79,7 +94,7 @@ CREATE TAG INDEX IF NOT EXISTS idx_vendor ON Vendor();
 CREATE TAG INDEX IF NOT EXISTS idx_cve_kev ON CVE(is_kev);
 NGQL
 
-echo "=== Запуск масового імпорту даних (${MODE} -> ${SPACE}) ==="
+echo "=== Running bulk data import (${MODE} -> ${SPACE}) ==="
 START_NEBULA=$(date +%s.%N)
 docker run --rm --network pdi-proj_cti-net \
   -v "${CONFIG_FILE}:/config.yaml" \
@@ -90,19 +105,45 @@ END_NEBULA=$(date +%s.%N)
 
 NEBULA_TIME=$(python3 -c "print(round($END_NEBULA - $START_NEBULA, 3))")
 echo ""
-echo "=== РЕЗУЛЬТАТИ NEBULAGRAPH BULK IMPORT (${SPACE}) ==="
-echo "Час імпорту: ${NEBULA_TIME} с"
+echo "=== NEBULAGRAPH BULK IMPORT RESULTS (${SPACE}) ==="
+echo "Import time: ${NEBULA_TIME} s"
 
 sleep 5
-docker run --rm -i --network pdi-proj_cti-net \
+STATS_OUT=$(docker run --rm -i --network pdi-proj_cti-net \
   vesoft/nebula-console:v3.8.0 \
   -addr nebula-graphd -port 9669 -u root -p nebula \
-  -e "USE ${SPACE}; SHOW STATS;"
+  -e "USE ${SPACE}; SHOW STATS;")
+echo "${STATS_OUT}"
 
 if [[ "$MODE" == "sample" ]]; then
-  echo "=== Автоматичне видалення тестового простору (${SPACE}) ==="
+  echo "=== Automatically dropping test space (${SPACE}) ==="
   docker run --rm -i --network pdi-proj_cti-net \
     vesoft/nebula-console:v3.8.0 \
     -addr nebula-graphd -port 9669 -u root -p nebula \
     -e "DROP SPACE IF EXISTS ${SPACE};"
+fi
+
+# --- Append bulk import stats to results/loading_stats.csv (full mode only) ---
+if [[ "$MODE" == "full" ]]; then
+  mkdir -p results
+  STATS_CSV="results/loading_stats.csv"
+  if [ ! -f "$STATS_CSV" ]; then
+    echo "db,model,method,vertices,edges,time_sec,disk_mb,timestamp" > "$STATS_CSV"
+  fi
+
+  TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  VERTICES=$(echo "${STATS_OUT}" | awk -F'|' '/"vertices"/ {gsub(/[[:space:]]/,"",$4); print $4}' || true)
+  EDGES=$(echo "${STATS_OUT}" | awk -F'|' '/"edges"/ {gsub(/[[:space:]]/,"",$4); print $4}' || true)
+  SPACE_ID=$(docker run --rm -i --network pdi-proj_cti-net \
+    vesoft/nebula-console:v3.8.0 \
+    -addr nebula-graphd -port 9669 -u root -p nebula \
+    -e "DESCRIBE SPACE ${SPACE};" 2>/dev/null | awk -F'|' 'NR==4 {gsub(/[[:space:]]/,"",$2); print $2}' || true)
+
+  if [[ -n "$SPACE_ID" && "$SPACE_ID" =~ ^[0-9]+$ ]]; then
+    DISK_MB=$(sudo du -sm volumes/nebula/storaged*/nebula/"${SPACE_ID}" 2>/dev/null | awk '{sum+=$1} END {print sum+0}' || true)
+  else
+    DISK_MB=$(sudo du -sm volumes/nebula/storaged*/nebula 2>/dev/null | awk '{sum+=$1} END {print sum+0}' || true)
+  fi
+  echo "nebula,edge,bulk,${VERTICES:-0},${EDGES:-0},${NEBULA_TIME},${DISK_MB:-0},${TS}" >> "$STATS_CSV"
+  echo "Saved NebulaGraph bulk import stats to ${STATS_CSV}"
 fi

@@ -4,12 +4,12 @@ set -euo pipefail
 mkdir -p scripts
 python3 src/04_prepare_neo4j_headers.py
 
-echo "=== Зупинка та очищення контейнерів Neo4j перед offline bulk-імпортом ==="
+echo "=== Stopping and cleaning Neo4j containers before offline bulk import ==="
 docker compose stop neo4j-edge neo4j-reified || true
 docker compose run --rm --entrypoint "" neo4j-edge rm -rf /data/databases/neo4j /data/transactions/neo4j
 docker compose run --rm --entrypoint "" neo4j-reified rm -rf /data/databases/neo4j /data/transactions/neo4j
 
-echo "=== [1/2] Bulk Import у Neo4j (Модель 1: Edge Properties) ==="
+echo "=== [1/2] Bulk import into Neo4j (Model 1: Edge Properties) ==="
 START_EDGE=$(date +%s.%N)
 docker compose run --rm --entrypoint "" neo4j-edge neo4j-admin database import full neo4j \
   --overwrite-destination=true \
@@ -33,7 +33,7 @@ docker compose run --rm --entrypoint "" neo4j-edge neo4j-admin database import f
 END_EDGE=$(date +%s.%N)
 EDGE_TIME=$(python3 -c "print(round($END_EDGE - $START_EDGE, 3))")
 
-echo "=== [2/2] Bulk Import у Neo4j (Модель 2: Reified Statements) ==="
+echo "=== [2/2] Bulk import into Neo4j (Model 2: Reified Statements) ==="
 START_REIF=$(date +%s.%N)
 docker compose run --rm --entrypoint "" neo4j-reified neo4j-admin database import full neo4j \
   --overwrite-destination=true \
@@ -61,12 +61,71 @@ docker compose run --rm --entrypoint "" neo4j-reified neo4j-admin database impor
 END_REIF=$(date +%s.%N)
 REIF_TIME=$(python3 -c "print(round($END_REIF - $START_REIF, 3))")
 
-echo "=== Запуск серверів Neo4j ==="
+echo "=== Starting Neo4j servers ==="
 docker compose up -d neo4j-edge neo4j-reified
 
+echo "=== Creating base property indexes in Neo4j (edge and reified) ==="
+python3 - << 'PY'
+import time
+from neo4j import GraphDatabase
+
+uris = [
+    ("neo4j-edge", "bolt://127.0.0.1:7687"),
+    ("neo4j-reified", "bolt://127.0.0.1:7688"),
+]
+
+indexes = [
+    "CREATE INDEX idx_cve_id IF NOT EXISTS FOR (c:CVE) ON (c.cve_id)",
+    "CREATE INDEX idx_cve_kev IF NOT EXISTS FOR (c:CVE) ON (c.is_kev)",
+    "CREATE INDEX idx_cwe_id IF NOT EXISTS FOR (w:CWE) ON (w.cwe_id)",
+    "CREATE INDEX idx_product_id IF NOT EXISTS FOR (p:Product) ON (p.product_id)",
+    "CREATE INDEX idx_vendor_id IF NOT EXISTS FOR (v:Vendor) ON (v.vendor_id)",
+    "CREATE INDEX idx_tech_id IF NOT EXISTS FOR (t:Technique) ON (t.tech_id)",
+]
+
+for name, uri in uris:
+    driver = None
+    # Wait for Bolt port to become ready
+    for _ in range(30):
+        try:
+            candidate = GraphDatabase.driver(uri, auth=("neo4j", "password123"))
+            candidate.verify_connectivity()
+            driver = candidate
+            break
+        except Exception:
+            time.sleep(2)
+
+    if driver is None:
+        raise RuntimeError(f"Failed to connect to {name} at {uri} after 60s")
+
+    with driver.session() as s:
+        for stmt in indexes:
+            s.run(stmt).consume()
+        if name == "neo4j-reified":
+            s.run("CREATE INDEX idx_stmt_id IF NOT EXISTS FOR (st:Statement) ON (st.stmt_id)").consume()
+    driver.close()
+    print(f"Indexes ensured for {name}")
+PY
+
+EDGE_DISK_MB=$(sudo du -sm volumes/neo4j_edge/data/databases/neo4j 2>/dev/null | cut -f1 || echo "0")
+REIF_DISK_MB=$(sudo du -sm volumes/neo4j_reified/data/databases/neo4j 2>/dev/null | cut -f1 || echo "0")
+
 echo ""
-echo "=== РЕЗУЛЬТАТИ NEO4J BULK IMPORT ==="
-echo "Час імпорту (Edge Properties):   ${EDGE_TIME} с"
-echo "Час імпорту (Reified Statements): ${REIF_TIME} с"
-echo "Розмір на диску (Edge Properties):   $(sudo du -sh volumes/neo4j_edge/data/databases/neo4j | cut -f1)"
-echo "Розмір на диску (Reified Statements): $(sudo du -sh volumes/neo4j_reified/data/databases/neo4j | cut -f1)"
+echo "=== NEO4J BULK IMPORT RESULTS ==="
+echo "Import time (Edge Properties):       ${EDGE_TIME} s"
+echo "Import time (Reified Statements):    ${REIF_TIME} s"
+echo "Database size (Edge Properties):     ${EDGE_DISK_MB} MB"
+echo "Database size (Reified Statements):  ${REIF_DISK_MB} MB"
+
+# --- Append bulk import stats to results/loading_stats.csv ---
+mkdir -p results
+STATS_CSV="results/loading_stats.csv"
+if [ ! -f "$STATS_CSV" ]; then
+  echo "db,model,method,vertices,edges,time_sec,disk_mb,timestamp" > "$STATS_CSV"
+fi
+
+TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+echo "neo4j,edge,bulk,649575,2200929,${EDGE_TIME},${EDGE_DISK_MB},${TS}" >> "$STATS_CSV"
+echo "neo4j,reified,bulk,1112478,3589638,${REIF_TIME},${REIF_DISK_MB},${TS}" >> "$STATS_CSV"
+echo "Saved Neo4j bulk import stats to ${STATS_CSV}"
