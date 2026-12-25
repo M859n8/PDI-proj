@@ -1,0 +1,74 @@
+services:
+  nebula1-metad0:
+    image: vesoft/nebula-metad:v3.8.0
+    container_name: nebula1-metad0
+    environment:
+      USER: root
+    command:
+      - --meta_server_addrs=nebula1-metad0:9559
+      - --local_ip=nebula1-metad0
+      - --ws_ip=nebula1-metad0
+      - --port=9559
+      - --ws_http_port=19559
+      - --data_path=/data/meta
+      - --log_dir=/logs
+      - --v=0
+      - --minloglevel=2
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://nebula1-metad0:19559/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - ./volumes/nebula_1node/metad0:/data/meta
+    networks:
+      - nebula1-net
+
+  nebula1-storaged0:
+    image: vesoft/nebula-storaged:v3.8.0
+    container_name: nebula1-storaged0
+    environment:
+      USER: root
+    command:
+      - --meta_server_addrs=nebula1-metad0:9559
+      - --local_ip=nebula1-storaged0
+      - --ws_ip=nebula1-storaged0
+      - --port=9779
+      - --ws_http_port=19779
+      - --data_path=/data/storage
+      - --log_dir=/logs
+      - --v=0
+      - --minloglevel=2
+    depends_on:
+      nebula1-metad0:
+        condition: service_healthy
+    volumes:
+      - ./volumes/nebula_1node/storaged0:/data/storage
+    networks:
+      - nebula1-net
+
+  nebula1-graphd:
+    image: vesoft/nebula-graphd:v3.8.0
+    container_name: nebula1-graphd
+    environment:
+      USER: root
+    command:
+      - --meta_server_addrs=nebula1-metad0:9559
+      - --local_ip=nebula1-graphd
+      - --ws_ip=nebula1-graphd
+      - --port=9669
+      - --ws_http_port=19669
+      - --log_dir=/logs
+      - --v=0
+      - --minloglevel=2
+    depends_on:
+      nebula1-metad0:
+        condition: service_healthy
+    ports:
+      - "9670:9669"
+    networks:
+      - nebula1-net
+
+networks:
+  nebula1-net:
+    driver: bridge
