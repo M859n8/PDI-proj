@@ -20,7 +20,7 @@ def extract_cve_records() -> pd.DataFrame:
     records = []
     files = sorted(NVD_DIR.glob("nvdcve-2.0-*.json.gz"))
     if not files:
-        raise FileNotFoundError(f"Не знайдено NVD файлів у {NVD_DIR}. Спочатку запустіть 01_download_data.py")
+        raise FileNotFoundError(f"Files not found in {NVD_DIR}. Please run 01_download_data.py first.")
 
     for gz_path in files:
         with gzip.open(gz_path, "rt", encoding="utf-8") as f:
@@ -52,24 +52,24 @@ def main():
     t0 = time.time()
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
-    print("[1/4] Читання та парсинг усіх NVD файлів...")
+    print("[1/4] Reading and parsing all NVD files...")
     df = extract_cve_records()
-    print(f"      Готово за {time.time() - t0:.1f} с.")
+    print(f"      Done in {time.time() - t0:.1f} s.")
 
     total_cves = len(df)
     labeled_df = df.dropna(subset=["cwe"]).copy()
     unlabeled_count = total_cves - len(labeled_df)
 
-    print(f"\nУсього активних CVE: {total_cves}")
-    print(f"З відомим CWE (для навчання): {len(labeled_df)}")
-    print(f"Без CWE (будуть передбачені ML-моделлю): {unlabeled_count}")
+    print(f"\nTotal active CVEs: {total_cves}")
+    print(f"With known CWE (for training): {len(labeled_df)}")
+    print(f"Without CWE (will be predicted by the ML model): {unlabeled_count}")
 
-    # Беремо класи, які зустрічаються щонайменше 30 разів
+    # Filter out classes with fewer than 30 examples to ensure sufficient training data
     counts = Counter(labeled_df["cwe"])
     valid_classes = {cwe for cwe, cnt in counts.items() if cnt >= 30}
     filtered_df = labeled_df[labeled_df["cwe"].isin(valid_classes)]
 
-    print(f"Кількість класів CWE (>= 30 прикладів): {len(valid_classes)}")
+    print(f"Number of CWE classes (>= 30 examples): {len(valid_classes)}")
 
     X_train, X_test, y_train, y_test = train_test_split(
         filtered_df["description"],
@@ -79,7 +79,7 @@ def main():
         stratify=filtered_df["cwe"],
     )
 
-    print(f"\n[2/4] Векторизація тексту (TF-IDF) для {len(X_train)} записів...")
+    print(f"\n[2/4] Vectorizing text (TF-IDF) for {len(X_train)} records...")
     t1 = time.time()
     vectorizer = TfidfVectorizer(
         max_features=20000,
@@ -89,29 +89,29 @@ def main():
     )
     X_train_vec = vectorizer.fit_transform(X_train)
     X_test_vec = vectorizer.transform(X_test)
-    print(f"      TF-IDF завершено за {time.time() - t1:.1f} с. Розмір матриці: {X_train_vec.shape}")
+    print(f"      TF-IDF completed in {time.time() - t1:.1f} s. Matrix size: {X_train_vec.shape}")
 
-    print("\n[3/4] Навчання класифікатора (Logistic Regression via SGD, verbose=1)...")
+    print("\n[3/4] Training the classifier (Logistic Regression via SGD, verbose=1)...")
     t2 = time.time()
     clf = SGDClassifier(
-        loss="log_loss",      # Логістична регресія (підтримує predict_proba для confidence)
+        loss="log_loss",      # Logistic regression (supports predict_proba for confidence)
         alpha=1e-5,
         max_iter=20,
         tol=1e-3,
-        n_jobs=-1,            # Тут паралелізація по всіх ядрах CPU працює на 100%
+        n_jobs=-1,            
         random_state=42,
-        verbose=1,            # Друкує прогрес кожної епохи
+        verbose=1,            # Prints progress of each epoch
     )
     clf.fit(X_train_vec, y_train)
-    print(f"      Навчання завершено за {time.time() - t2:.1f} с.")
+    print(f"      Training completed in {time.time() - t2:.1f} s.")
 
-    # Збираємо у єдиний Pipeline для зручного збереження та передбачень
+    # Combine into a single Pipeline for easy saving and prediction
     pipeline = Pipeline([
         ("tfidf", vectorizer),
         ("clf", clf),
     ])
 
-    print("\n[4/4] Оцінка точності на тестовій вибірці...")
+    print("\n[4/4] Evaluating accuracy on the test set...")
     y_pred = pipeline.predict(X_test)
     acc = accuracy_score(y_test, y_pred)
     report = classification_report(y_test, y_pred, output_dict=True, zero_division=0)
@@ -125,7 +125,7 @@ def main():
         "test_size": len(X_test),
     }
 
-    print("\n=== Результати оцінки CWE класифікатора ===")
+    print("\n=== Classification Metrics ===")
     for k, v in metrics.items():
         print(f"  {k}: {v}")
 
@@ -133,7 +133,7 @@ def main():
     with open(MODEL_DIR / "classifier_metrics.json", "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=2)
 
-    print(f"\nМодель успішно збережено у {MODEL_DIR / 'cwe_classifier.joblib'} (загальний час: {time.time() - t0:.1f} с)")
+    print(f"\nModel successfully saved to {MODEL_DIR / 'cwe_classifier.joblib'} (total time: {time.time() - t0:.1f} s)")
 
 
 if __name__ == "__main__":

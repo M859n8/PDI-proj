@@ -18,8 +18,8 @@ from neo4j import GraphDatabase
 from nebula3.Config import Config
 from nebula3.gclient.net import ConnectionPool
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import benchmark_incremental as bi
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import src.benchmarks.benchmark_incremental as bi
 
 SUMMARY_CSV = Path("results/incremental_import_summary.csv")
 

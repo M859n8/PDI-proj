@@ -1,6 +1,11 @@
+import sys
+from pathlib import Path
+
 from neo4j import GraphDatabase
 from nebula3.gclient.net import ConnectionPool
 from nebula3.Config import Config
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from queries import WORKLOAD
 
 

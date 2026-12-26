@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MODE="${1:-full}"
-CLEAN="${2:-}"
+CLEAN="${1:-}"
 
-if [[ "$MODE" == "sample" ]]; then
-  SPACE="cti_test"
-  DATA_DIR="$(pwd)/data/processed/nebula_sample"
-  CONFIG_FILE="$(pwd)/scripts/nebula_import_sample.yaml"
-else
-  SPACE="cti_graph"
-  DATA_DIR="$(pwd)/data/processed/nebula_ready"
-  CONFIG_FILE="$(pwd)/scripts/nebula_import.yaml"
+if [[ -n "$CLEAN" && "$CLEAN" != "--clean" ]]; then
+  echo "Usage: $0 [--clean]" >&2
+  exit 2
 fi
+
+SPACE="cti_graph"
+DATA_DIR="$(pwd)/data/processed/nebula_ready"
+CONFIG_FILE="$(pwd)/scripts/nebula_import.yaml"
 
 echo "=== Preparing headerless CSV files for NebulaGraph ==="
 python3 src/05_prepare_nebula_csv.py
@@ -40,7 +38,7 @@ docker run --rm -i --network pdi-proj_cti-net \
 
 sleep 5
 
-if [[ "$MODE" == "sample" || "$CLEAN" == "--clean" ]]; then
+if [[ "$CLEAN" == "--clean" ]]; then
   echo "=== Dropping existing space (${SPACE}) ==="
   docker run --rm -i --network pdi-proj_cti-net \
     vesoft/nebula-console:v3.8.0 \
@@ -94,7 +92,7 @@ CREATE TAG INDEX IF NOT EXISTS idx_vendor ON Vendor();
 CREATE TAG INDEX IF NOT EXISTS idx_cve_kev ON CVE(is_kev);
 NGQL
 
-echo "=== Running bulk data import (${MODE} -> ${SPACE}) ==="
+echo "=== Running full bulk data import (${SPACE}) ==="
 START_NEBULA=$(date +%s.%N)
 docker run --rm --network pdi-proj_cti-net \
   -v "${CONFIG_FILE}:/config.yaml" \
@@ -115,35 +113,25 @@ STATS_OUT=$(docker run --rm -i --network pdi-proj_cti-net \
   -e "USE ${SPACE}; SHOW STATS;")
 echo "${STATS_OUT}"
 
-if [[ "$MODE" == "sample" ]]; then
-  echo "=== Automatically dropping test space (${SPACE}) ==="
-  docker run --rm -i --network pdi-proj_cti-net \
-    vesoft/nebula-console:v3.8.0 \
-    -addr nebula-graphd -port 9669 -u root -p nebula \
-    -e "DROP SPACE IF EXISTS ${SPACE};"
+# --- Append bulk import stats to results/loading_stats.csv ---
+mkdir -p results
+STATS_CSV="results/loading_stats.csv"
+if [ ! -f "$STATS_CSV" ]; then
+  echo "db,model,method,vertices,edges,time_sec,disk_mb,timestamp" > "$STATS_CSV"
 fi
 
-# --- Append bulk import stats to results/loading_stats.csv (full mode only) ---
-if [[ "$MODE" == "full" ]]; then
-  mkdir -p results
-  STATS_CSV="results/loading_stats.csv"
-  if [ ! -f "$STATS_CSV" ]; then
-    echo "db,model,method,vertices,edges,time_sec,disk_mb,timestamp" > "$STATS_CSV"
-  fi
+TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+VERTICES=$(echo "${STATS_OUT}" | awk -F'|' '/"vertices"/ {gsub(/[[:space:]]/,"",$4); print $4}' || true)
+EDGES=$(echo "${STATS_OUT}" | awk -F'|' '/"edges"/ {gsub(/[[:space:]]/,"",$4); print $4}' || true)
+SPACE_ID=$(docker run --rm -i --network pdi-proj_cti-net \
+  vesoft/nebula-console:v3.8.0 \
+  -addr nebula-graphd -port 9669 -u root -p nebula \
+  -e "DESCRIBE SPACE ${SPACE};" 2>/dev/null | awk -F'|' 'NR==4 {gsub(/[[:space:]]/,"",$2); print $2}' || true)
 
-  TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-  VERTICES=$(echo "${STATS_OUT}" | awk -F'|' '/"vertices"/ {gsub(/[[:space:]]/,"",$4); print $4}' || true)
-  EDGES=$(echo "${STATS_OUT}" | awk -F'|' '/"edges"/ {gsub(/[[:space:]]/,"",$4); print $4}' || true)
-  SPACE_ID=$(docker run --rm -i --network pdi-proj_cti-net \
-    vesoft/nebula-console:v3.8.0 \
-    -addr nebula-graphd -port 9669 -u root -p nebula \
-    -e "DESCRIBE SPACE ${SPACE};" 2>/dev/null | awk -F'|' 'NR==4 {gsub(/[[:space:]]/,"",$2); print $2}' || true)
-
-  if [[ -n "$SPACE_ID" && "$SPACE_ID" =~ ^[0-9]+$ ]]; then
-    DISK_MB=$(sudo du -sm volumes/nebula/storaged*/nebula/"${SPACE_ID}" 2>/dev/null | awk '{sum+=$1} END {print sum+0}' || true)
-  else
-    DISK_MB=$(sudo du -sm volumes/nebula/storaged*/nebula 2>/dev/null | awk '{sum+=$1} END {print sum+0}' || true)
-  fi
-  echo "nebula,edge,bulk,${VERTICES:-0},${EDGES:-0},${NEBULA_TIME},${DISK_MB:-0},${TS}" >> "$STATS_CSV"
-  echo "Saved NebulaGraph bulk import stats to ${STATS_CSV}"
+if [[ -n "$SPACE_ID" && "$SPACE_ID" =~ ^[0-9]+$ ]]; then
+  DISK_MB=$(sudo du -sm volumes/nebula/storaged*/nebula/"${SPACE_ID}" 2>/dev/null | awk '{sum+=$1} END {print sum+0}' || true)
+else
+  DISK_MB=$(sudo du -sm volumes/nebula/storaged*/nebula 2>/dev/null | awk '{sum+=$1} END {print sum+0}' || true)
 fi
+echo "nebula,edge,bulk,${VERTICES:-0},${EDGES:-0},${NEBULA_TIME},${DISK_MB:-0},${TS}" >> "$STATS_CSV"
+echo "Saved NebulaGraph bulk import stats to ${STATS_CSV}"

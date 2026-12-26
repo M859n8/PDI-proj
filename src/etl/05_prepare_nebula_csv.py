@@ -4,7 +4,6 @@ from pathlib import Path
 
 SRC_DIR = Path("data/processed")
 DST_FULL = Path("data/processed/nebula_ready")
-DST_SAMPLE = Path("data/processed/nebula_sample")
 
 NODE_FILES = {
     "nodes/cve.csv",
@@ -48,7 +47,7 @@ def sanitize_row(row: list[str], is_edge: bool) -> list[str]:
 
 
 def prepare():
-    for base in (DST_FULL, DST_SAMPLE):
+    for base in (DST_FULL):
         if base.exists():
             shutil.rmtree(base)
         (base / "nodes").mkdir(parents=True, exist_ok=True)
@@ -60,26 +59,23 @@ def prepare():
         is_edge = rel_path in EDGE_FILES
         src_file = SRC_DIR / rel_path
         full_file = DST_FULL / rel_path
-        sample_file = DST_SAMPLE / rel_path
+        
 
         with open(src_file, "r", encoding="utf-8", newline="") as fin, \
-             open(full_file, "w", encoding="utf-8", newline="") as fout_full, \
-             open(sample_file, "w", encoding="utf-8", newline="") as fout_sample:
+             open(full_file, "w", encoding="utf-8", newline="") as fout_full:
 
             reader = csv.reader(fin)
             writer_full = csv.writer(fout_full)
-            writer_sample = csv.writer(fout_sample)
 
             next(reader, None)
 
             for idx, row in enumerate(reader):
                 clean = sanitize_row(row, is_edge=is_edge)
                 writer_full.writerow(clean)
-                if idx < 1000:
-                    writer_sample.writerow(clean)
                 total_rows += 1
 
-    print(f"Підготовлено {len(ALL_FILES)} CSV-файлів без заголовків ({total_rows:,} рядків).")
+    print(f"Prepared {len(ALL_FILES)} CSV files.")
+
 
 
 if __name__ == "__main__":

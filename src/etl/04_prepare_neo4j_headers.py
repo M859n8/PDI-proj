@@ -37,12 +37,12 @@ def main():
         src_file = Path("data/processed") / rel_path
         dst_file = OUT_DIR / rel_path
         with open(src_file, "r", encoding="utf-8") as fin, open(dst_file, "w", encoding="utf-8") as fout:
-            next(fin)  # Пропускаємо старий заголовок
+            next(fin)  # Skip the old header
             fout.write(new_header + "\n")
             for line in fin:
                 fout.write(line)
 
-    print(f"Підготовлено 21 CSV-файл для Neo4j у {OUT_DIR}")
+    print(f"Prepared 21 CSV files for Neo4j in {OUT_DIR}")
 
 
 if __name__ == "__main__":

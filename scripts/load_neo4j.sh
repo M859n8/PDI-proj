@@ -2,7 +2,7 @@
 set -euo pipefail
 
 mkdir -p scripts
-python3 src/04_prepare_neo4j_headers.py
+python3 src/etl/04_prepare_neo4j_headers.py
 
 echo "=== Stopping and cleaning Neo4j containers before offline bulk import ==="
 docker compose stop neo4j-edge neo4j-reified || true

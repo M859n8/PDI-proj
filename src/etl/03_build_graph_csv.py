@@ -20,7 +20,7 @@ IGNORED_CWES = {"NVD-CWE-noinfo", "NVD-CWE-Other"}
 
 
 def clean_text(text: str, max_len: int = 300) -> str:
-    """Очищує текст від переносів рядків та зайвих пробілів для безпечного CSV."""
+    """Cleans and truncates text to a maximum length. Removes excessive whitespace."""
     if not text:
         return ""
     cleaned = re.sub(r"\s+", " ", text).strip()
@@ -28,7 +28,7 @@ def clean_text(text: str, max_len: int = 300) -> str:
 
 
 def load_cisa_kev() -> dict:
-    """Повертає словник {cve_id: date_added} для вразливостей з каталогу CISA KEV."""
+    """Returns a dictionary {cve_id: date_added} for vulnerabilities in the CISA KEV catalog."""
     kev_path = RAW_DIR / "cisa_kev.json"
     with open(kev_path, "r", encoding="utf-8") as f:
         data = json.load(f)
@@ -40,7 +40,7 @@ def load_cisa_kev() -> dict:
 
 
 def parse_cwe() -> tuple[dict, list]:
-    """Парсить CWE з zip-архіву. Повертає словник вершин CWE та список ребер ієрархії."""
+    """Parses CWE from a zip archive. Returns a dictionary of CWE nodes and a list of hierarchy edges."""
     cwe_nodes = {}
     cwe_edges = []
     zip_path = RAW_DIR / "cwe_latest.xml.zip"
@@ -52,7 +52,7 @@ def parse_cwe() -> tuple[dict, list]:
             root = tree.getroot()
 
     ns = {"cwe": "http://cwe.mitre.org/cwe-7"}
-    # Якщо простір імен інший (наприклад cwe-6), визначаємо динамічно
+    # If the root tag has a namespace, extract it and update the namespace dictionary
     if root.tag.startswith("{"):
         uri = root.tag[1:].split("}")[0]
         ns = {"cwe": uri}
@@ -70,13 +70,13 @@ def parse_cwe() -> tuple[dict, list]:
                 parent_id = f"CWE-{rel.attrib['CWE_ID']}"
                 cwe_edges.append((cwe_id, parent_id))
 
-    # Фільтруємо ребра лише між існуючими вершинами
+    # Filter edges to only include existing nodes
     cwe_edges = [(src, dst) for src, dst in cwe_edges if src in cwe_nodes and dst in cwe_nodes]
     return cwe_nodes, cwe_edges
 
 
 def parse_capec() -> tuple[dict, list, list]:
-    """Парсить CAPEC XML. Повертає вершини CAPEC, ребра CWE->CAPEC та CAPEC->Technique."""
+    """Parses CAPEC XML. Returns CAPEC nodes, CWE->CAPEC edges, and CAPEC->Technique edges."""
     capec_nodes = {}
     cwe_to_capec = []
     capec_to_tech = []
@@ -101,12 +101,12 @@ def parse_capec() -> tuple[dict, list, list]:
             "severity": severity,
         }
 
-        # Зв'язок CWE -> CAPEC
+        # Link CWE -> CAPEC
         for rw in ap.findall(f".//{prefix}Related_Weaknesses/{prefix}Related_Weakness", ns):
             cwe_id = f"CWE-{rw.attrib['CWE_ID']}"
             cwe_to_capec.append((cwe_id, capec_id))
 
-        # Зв'язок CAPEC -> MITRE ATT&CK Technique
+        # Link CAPEC -> MITRE ATT&CK Technique
         for tm in ap.findall(f".//{prefix}Taxonomy_Mappings/{prefix}Taxonomy_Mapping", ns):
             if tm.attrib.get("Taxonomy_Name") == "ATTACK":
                 entry_id = tm.findtext(f"{prefix}Entry_ID", default="", namespaces=ns).strip()
@@ -118,7 +118,7 @@ def parse_capec() -> tuple[dict, list, list]:
 
 
 def parse_attack() -> tuple[dict, dict, dict, list, list]:
-    """Парсить MITRE ATT&CK STIX 2.1 JSON."""
+    """Parses MITRE ATT&CK STIX 2.1 JSON."""
     attack_path = RAW_DIR / "mitre_attack_enterprise.json"
     with open(attack_path, "r", encoding="utf-8") as f:
         bundle = json.load(f)
@@ -186,14 +186,14 @@ def parse_attack() -> tuple[dict, dict, dict, list, list]:
 
 
 def extract_cpe_vendors_products(configurations: list) -> set[tuple[str, str]]:
-    """Витягує унікальні пари (vendor, product) зі структури NVD configurations."""
+    """Extracts unique (vendor, product) pairs from NVD configurations."""
     pairs = set()
 
     def walk_nodes(nodes):
         for node in nodes:
             for match in node.get("cpeMatch", []):
                 crit = match.get("criteria", "")
-                # Формат: cpe:2.3:part:vendor:product:version:...
+                # Format: cpe:2.3:part:vendor:product:version:...
                 parts = crit.split(":")
                 if len(parts) >= 5 and parts[0] == "cpe" and parts[1] == "2.3":
                     vendor = parts[3].strip()
@@ -209,7 +209,7 @@ def extract_cpe_vendors_products(configurations: list) -> set[tuple[str, str]]:
 
 
 def process_nvd_and_ml(kev_map: dict, valid_cwes: set, clf_pipeline):
-    """Обробляє всі CVE, витягує продукти/вендорів та додає ML-передбачення CWE."""
+    """Processes all CVEs, extracts products/vendors, and adds ML-predicted CWEs."""
     cve_nodes = []
     vendors = set()
     products = {}  # product_id ("vendor:product") -> {"product_id", "name", "vendor"}
@@ -231,7 +231,7 @@ def process_nvd_and_ml(kev_map: dict, valid_cwes: set, clf_pipeline):
             if not desc_en or desc_en.startswith("** REJECT **"):
                 continue
 
-            # CVSS score (пробуємо v3.1, потім v3.0, потім v2)
+            # CVSS score (from CVSS v3.1, v3.0, or v2)
             metrics = cve.get("metrics", {})
             cvss_score = 0.0
             for key in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
@@ -250,7 +250,7 @@ def process_nvd_and_ml(kev_map: dict, valid_cwes: set, clf_pipeline):
                 "description": clean_text(desc_en, 250),
             })
 
-            # Продукти та вендори з CPE
+            # Products and vendors from CPE
             vp_pairs = extract_cpe_vendors_products(cve.get("configurations", []))
             for vendor, prod_name in vp_pairs:
                 vendors.add(vendor)
@@ -263,7 +263,7 @@ def process_nvd_and_ml(kev_map: dict, valid_cwes: set, clf_pipeline):
                     }
                 cve_affects_product.append((cve_id, prod_id))
 
-            # Відомі CWE з NVD
+            # Known CWEs from NVD
             known_cwes = set()
             for weakness in cve.get("weaknesses", []):
                 for desc in weakness.get("description", []):
@@ -277,8 +277,8 @@ def process_nvd_and_ml(kev_map: dict, valid_cwes: set, clf_pipeline):
             else:
                 unlabeled_cves.append((cve_id, desc_en))
 
-    # ML-передбачення CWE для CVE без CWE (батчами, щоб не перевантажити RAM)
-    print(f"      Запуск ML-класифікатора для {len(unlabeled_cves)} CVE без CWE...")
+    # ML-predictions for CVEs without known CWEs (in batches to avoid overloading RAM)
+    print(f"      Running ML classifier for {len(unlabeled_cves)} CVEs without CWE...")
     batch_size = 10000
     classes = clf_pipeline.classes_
     ml_confidences = []
@@ -312,25 +312,25 @@ def main():
     NODES_DIR.mkdir(parents=True, exist_ok=True)
     EDGES_DIR.mkdir(parents=True, exist_ok=True)
 
-    print("[1/5] Завантаження CISA KEV, CWE, CAPEC та MITRE ATT&CK...")
+    print("[1/5] Loading CISA KEV, CWE, CAPEC and MITRE ATT&CK...")
     kev_map = load_cisa_kev()
     cwe_nodes, cwe_hierarchy = parse_cwe()
     capec_nodes, cwe_to_capec, capec_to_tech = parse_capec()
     tech_nodes, group_nodes, software_nodes, group_uses_tech, sw_uses_tech = parse_attack()
 
-    # Фільтруємо зв'язки так, щоб посилалися лише на реально існуючі вершини
+    # filter out any edges that reference non-existent nodes
     valid_cwes = set(cwe_nodes.keys())
     valid_techs = set(tech_nodes.keys())
     cwe_to_capec = [(c, cap) for c, cap in set(cwe_to_capec) if c in valid_cwes and cap in capec_nodes]
     capec_to_tech = [(cap, t) for cap, t in set(capec_to_tech) if cap in capec_nodes and t in valid_techs]
 
-    print("[2/5] Завантаження ML-моделі та обробка всіх NVD CVE...")
+    print("[2/5] Loading ML model and processing all NVD CVEs...")
     clf_pipeline = joblib.load(MODEL_PATH)
     cve_nodes, vendors, products, cve_affects_product, cve_cwe_facts, ml_confs = process_nvd_and_ml(
         kev_map, valid_cwes, clf_pipeline
     )
 
-    print("[3/5] Запис CSV-файлів вершин...")
+    print("[3/5] Writing CSV files for nodes...")
     write_csv(NODES_DIR / "cve.csv", ["cve_id", "cvss_score", "is_kev", "published", "description"], cve_nodes)
     write_csv(NODES_DIR / "cwe.csv", ["cwe_id", "name"], list(cwe_nodes.values()))
     write_csv(NODES_DIR / "capec.csv", ["capec_id", "name", "severity"], list(capec_nodes.values()))
@@ -340,7 +340,7 @@ def main():
     write_csv(NODES_DIR / "vendor.csv", ["vendor_id"], [{"vendor_id": v} for v in sorted(vendors)])
     write_csv(NODES_DIR / "product.csv", ["product_id", "name", "vendor"], list(products.values()))
 
-    print("[4/5] Запис CSV-файлів ребер (Модель 1: Edge Properties)...")
+    print("[4/5] Writing CSV files for edges (Model 1: Edge Properties)...")
     write_csv(
         EDGES_DIR / "cve_has_cwe.csv",
         ["cve_id", "cwe_id", "source", "confidence", "validated"],
@@ -385,7 +385,7 @@ def main():
         [{"software_id": s, "tech_id": t} for s, t in sw_uses_tech],
     )
 
-    print("[5/5] Генерація додаткових CSV для Моделі 2: Reified Statements (Neo4j)...")
+    print("[5/5] Generating additional CSV files for Model 2: Reified Statements (Neo4j)...")
     sources_rows = [
         {"source_id": "NVD", "type": "official_database"},
         {"source_id": "model", "type": "ml_classifier"},
@@ -410,7 +410,7 @@ def main():
     write_csv(EDGES_DIR / "stmt_object.csv", ["stmt_id", "cwe_id"], stmt_obj)
     write_csv(EDGES_DIR / "stmt_supported_by.csv", ["stmt_id", "source_id"], stmt_src)
 
-    # Збереження статистики графа для Таблиці №1 у звіті
+    # Save statistics about the graph and ML confidence distribution
     ml_arr = np.array(ml_confs) if ml_confs else np.array([0.0])
     stats = {
         "nodes": {
@@ -448,7 +448,7 @@ def main():
     with open(OUT_DIR / "graph_stats.json", "w", encoding="utf-8") as f:
         json.dump(stats, f, indent=2)
 
-    print(f"\n=== Побудову CSV завершено за {time.time() - t0:.1f} с! ===")
+    print(f"\n=== CSV Generation Completed in {time.time() - t0:.1f} s! ===")
     print(json.dumps(stats, indent=2))
 
 

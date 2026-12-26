@@ -1,9 +1,10 @@
-"""Experiment 4: NebulaGraph scaling benchmark.
+"""Experiment 4 (part 2): 1-node NebulaGraph scaling comparison.
 
-Tests different (partition_num, replica_factor) configurations on the running
-3-node NebulaGraph cluster without modifying the main `cti_graph` space.
-Extracts CREATE TAG / EDGE / INDEX DDL directly from scripts/load_nebula.sh.
-Outputs results to results/nebula_scaling.csv.
+Spins up an isolated temporary 1-storage-node NebulaGraph cluster
+(docker-compose.nebula1.yml on port 9670), extracts DDL directly from
+scripts/load_nebula.sh, imports the same CSV dataset with partition_num=12 and
+replica_factor=1, runs Q1-Q7 latency benchmarks, appends results to
+results/nebula_scaling.csv with storage_nodes=1, and cleans up.
 """
 
 import csv
@@ -19,23 +20,20 @@ from pathlib import Path
 from nebula3.Config import Config
 from nebula3.gclient.net import ConnectionPool
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import queries as qmod
 
-NETWORK = "pdi-proj_cti-net"
+COMPOSE_FILE = "docker-compose.nebula1.yml"
+NETWORK = "pdi-proj_nebula1-net"
 CONSOLE_IMAGE = "vesoft/nebula-console:v3.8.0"
 IMPORTER_IMAGE = "vesoft/nebula-importer:v3.4.0"
-NEBULA_HOST = ("127.0.0.1", 9669)
+NEBULA_HOST = ("127.0.0.1", 9670)
 LOAD_SCRIPT = Path("scripts/load_nebula.sh")
 OUTPUT_CSV = Path("results/nebula_scaling.csv")
 
-CONFIGS = [
-    ("p6_r1", 6, 1),
-    ("p12_r1", 12, 1),
-    ("p24_r1", 24, 1),
-    ("p12_r3", 12, 3),
-]
-
+SPACE = "cti_scale_1node_p12_r1"
+PARTITION_NUM = 12
+REPLICA_FACTOR = 1
 WARMUP_RUNS = 3
 MEASURED_RUNS = 15
 
@@ -69,16 +67,33 @@ def format_ngql_params(ngql: str, params: dict) -> str:
     return q
 
 
+def run_cmd(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, text=True, capture_output=True, check=check)
+
+
 def run_console_ngql(ngql: str) -> str:
     cmd = [
         "docker", "run", "--rm", "-i",
         "--network", NETWORK,
         CONSOLE_IMAGE,
-        "-addr", "nebula-graphd", "-port", "9669",
+        "-addr", "nebula1-graphd", "-port", "9669",
         "-u", "root", "-p", "nebula",
     ]
     res = subprocess.run(cmd, input=ngql, text=True, capture_output=True, check=True)
     return res.stdout
+
+
+def wait_for_graphd(timeout_sec: int = 60) -> None:
+    print("Waiting for temporary 1-node nebula1-graphd...")
+    deadline = time.time() + timeout_sec
+    while time.time() < deadline:
+        try:
+            run_console_ngql("SHOW HOSTS;")
+            print("  [OK] nebula1-graphd is ready.")
+            return
+        except subprocess.CalledProcessError:
+            time.sleep(2)
+    raise RuntimeError("Timed out waiting for nebula1-graphd.")
 
 
 def extract_ddl_from_load_script() -> list[str]:
@@ -97,43 +112,24 @@ def extract_ddl_from_load_script() -> list[str]:
     return stmts
 
 
-def build_schema_ngql(space: str, partition_num: int, replica_factor: int) -> str:
+def build_schema_ngql() -> str:
     ddl_stmts = extract_ddl_from_load_script()
     lines = [
-        f"CREATE SPACE IF NOT EXISTS {space} "
-        f"(partition_num={partition_num}, replica_factor={replica_factor}, vid_type=FIXED_STRING(256));",
+        f"CREATE SPACE IF NOT EXISTS {SPACE} "
+        f"(partition_num={PARTITION_NUM}, replica_factor={REPLICA_FACTOR}, vid_type=FIXED_STRING(256));",
         ":sleep 10;",
-        f"USE {space};",
+        f"USE {SPACE};",
         *ddl_stmts,
         ":sleep 15;",
     ]
     return "\n".join(lines) + "\n"
 
 
-def get_space_disk_mb(space: str) -> int:
-    out = run_console_ngql(f"DESCRIBE SPACE {space};")
-    space_id = None
-    for line in out.splitlines():
-        m = re.match(r"^\|\s*(\d+)\s*\|", line.strip())
-        if m:
-            space_id = m.group(1)
-            break
-    if not space_id:
-        return 0
-    cmd = (
-        f"sudo du -sm volumes/nebula/storaged*/nebula/{space_id} 2>/dev/null "
-        f"| awk '{{sum+=$1}} END {{print sum+0}}'"
-    )
-    res = subprocess.run(cmd, shell=True, text=True, capture_output=True)
-    try:
-        return int(res.stdout.strip() or "0")
-    except ValueError:
-        return 0
-
-
-def run_import(yaml_template: Path, space: str) -> float:
+def run_import(yaml_template: Path) -> float:
     text = yaml_template.read_text(encoding="utf-8")
-    patched = re.sub(r"\bcti_graph\b", space, text)
+    patched = re.sub(r"\bcti_graph\b", SPACE, text)
+    # Point importer to nebula1-graphd inside the isolated network
+    patched = re.sub(r"nebula-graphd", "nebula1-graphd", patched)
 
     data_dir = Path("data/processed/nebula_ready").resolve()
     if not data_dir.exists():
@@ -158,10 +154,21 @@ def run_import(yaml_template: Path, space: str) -> float:
         if proc.returncode != 0:
             print(proc.stdout[-1500:])
             print(proc.stderr[-1500:])
-            raise RuntimeError(f"nebula-importer failed for {space} (exit={proc.returncode})")
+            raise RuntimeError(f"nebula-importer failed (exit={proc.returncode})")
         return elapsed
     finally:
         tmp_yaml.unlink(missing_ok=True)
+
+
+def get_disk_mb() -> int:
+    res = subprocess.run(
+        "sudo du -sm volumes/nebula_1node/storaged0/nebula 2>/dev/null | awk '{print $1+0}'",
+        shell=True, text=True, capture_output=True,
+    )
+    try:
+        return int(res.stdout.strip() or "0")
+    except ValueError:
+        return 0
 
 
 def percentile(values: list[float], p: float) -> float:
@@ -170,19 +177,19 @@ def percentile(values: list[float], p: float) -> float:
     return s[idx]
 
 
-def bench_queries(space: str) -> dict[str, dict[str, float]]:
+def bench_queries() -> dict[str, dict[str, float]]:
     cfg = Config()
     cfg.max_connection_pool_size = 4
     pool = ConnectionPool()
     if not pool.init([NEBULA_HOST], cfg):
-        raise RuntimeError(f"Failed to connect to NebulaGraph at {NEBULA_HOST}")
+        raise RuntimeError(f"Failed to connect to 1-node NebulaGraph at {NEBULA_HOST}")
 
     results: dict[str, dict[str, float]] = {}
     try:
         with pool.session_context("root", "nebula") as session:
-            session.execute(f"USE {space};")
+            session.execute(f"USE {SPACE};")
             for q in qmod.WORKLOAD:
-                ngql = re.sub(r"\bUSE\s+cti_graph\s*;", f"USE {space};", q.ngql)
+                ngql = re.sub(r"\bUSE\s+cti_graph\s*;", f"USE {SPACE};", q.ngql)
                 ngql = format_ngql_params(ngql, getattr(q, "params", {}) or {})
                 for _ in range(WARMUP_RUNS):
                     session.execute(ngql)
@@ -193,7 +200,7 @@ def bench_queries(space: str) -> dict[str, dict[str, float]]:
                     res = session.execute(ngql)
                     dt = (time.perf_counter() - t0) * 1000.0
                     if not res.is_succeeded():
-                        raise RuntimeError(f"[{space} {q.qid}] nGQL error: {res.error_msg()}")
+                        raise RuntimeError(f"[{SPACE} {q.qid}] nGQL error: {res.error_msg()}")
                     lat_ms.append(dt)
 
                 results[q.qid] = {
@@ -218,52 +225,54 @@ def main() -> None:
     print(f"Extracted {ddl_count} DDL statements from {LOAD_SCRIPT}")
     OUTPUT_CSV.parent.mkdir(parents=True, exist_ok=True)
 
-    header = [
-        "config", "partition_num", "replica_factor", "storage_nodes",
-        "load_time_sec", "disk_mb", "query", "p50_ms", "p99_ms", "mean_ms",
-        "timestamp_utc",
-    ]
-    write_header = not OUTPUT_CSV.exists()
+    try:
+        print("\n=== Starting temporary 1-node NebulaGraph cluster ===")
+        run_cmd(["docker", "compose", "-f", COMPOSE_FILE, "up", "-d"])
+        wait_for_graphd()
 
-    with OUTPUT_CSV.open("a", encoding="utf-8", newline="") as f:
-        writer = csv.writer(f)
-        if write_header:
-            writer.writerow(header)
+        print("  1. Registering single storage node...")
+        run_console_ngql('ADD HOSTS "nebula1-storaged0":9779;')
+        time.sleep(5)
 
-        for label, part_num, rep_factor in CONFIGS:
-            space = f"cti_scale_{label}"
-            print(f"\n=== [{label}] space={space} | partitions={part_num} | replicas={rep_factor} ===")
+        print("  2. Creating space & schema (p12_r1)...")
+        run_console_ngql(build_schema_ngql())
 
-            print("  1. Creating space & schema...")
-            run_console_ngql(f"DROP SPACE IF EXISTS {space};")
-            time.sleep(5)
-            run_console_ngql(build_schema_ngql(space, part_num, rep_factor))
+        print("  3. Running bulk import...")
+        load_sec = run_import(yaml_template)
+        print(f"     Import time: {load_sec:.3f}s")
 
-            print("  2. Running bulk import...")
-            load_sec = run_import(yaml_template, space)
-            print(f"     Import time: {load_sec:.3f}s")
+        time.sleep(3)
+        disk_mb = get_disk_mb()
+        print(f"     Disk size  : {disk_mb} MB")
 
-            time.sleep(3)
-            disk_mb = get_space_disk_mb(space)
-            print(f"     Disk size  : {disk_mb} MB")
+        print("  4. Running Q1-Q7 query latency benchmark...")
+        q_stats = bench_queries()
 
-            print("  3. Running query latency benchmark...")
-            q_stats = bench_queries(space)
+        header = [
+            "config", "partition_num", "replica_factor", "storage_nodes",
+            "load_time_sec", "disk_mb", "query", "p50_ms", "p99_ms", "mean_ms",
+            "timestamp_utc",
+        ]
+        write_header = not OUTPUT_CSV.exists()
+        ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-            ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with OUTPUT_CSV.open("a", encoding="utf-8", newline="") as f:
+            writer = csv.writer(f)
+            if write_header:
+                writer.writerow(header)
             for q_name, stats in q_stats.items():
                 writer.writerow([
-                    label, part_num, rep_factor, 3,
+                    "1node_p12_r1", PARTITION_NUM, REPLICA_FACTOR, 1,
                     round(load_sec, 3), disk_mb,
                     q_name, stats["p50_ms"], stats["p99_ms"], stats["mean_ms"],
                     ts,
                 ])
-            f.flush()
 
-            print(f"  4. Dropping temporary space {space}...")
-            run_console_ngql(f"DROP SPACE IF EXISTS {space};")
-
-    print(f"\nDone! Scaling results saved to {OUTPUT_CSV}")
+        print(f"\nAppended 1-node scaling results to {OUTPUT_CSV}")
+    finally:
+        print("\n=== Cleaning up temporary 1-node NebulaGraph cluster ===")
+        subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, "down", "-v"], check=False)
+        subprocess.run(["sudo", "rm", "-rf", "volumes/nebula_1node"], check=False)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ STATIC_SOURCES = {
 
 def download_file(url: str, dest: Path) -> bool:
     if dest.exists() and dest.stat().st_size > 0:
-        print(f"[SKIP] {dest.name} вже існує.")
+        print(f"[SKIP] {dest.name} already exists.")
         return True
 
     try:
@@ -40,12 +40,12 @@ def download_file(url: str, dest: Path) -> bool:
                     bar.update(len(chunk))
         return True
     except requests.RequestException as e:
-        print(f"[ERROR] Не вдалося завантажити {url}: {e}")
+        print(f"[ERROR] Failed to download {url}: {e}")
         return False
 
 
 def extract_source_versions() -> dict:
-    """Витягує точні номери версій та дати релізів із завантажених файлів."""
+    """Extracts exact version numbers and release dates from downloaded files."""
     versions = {}
 
     # 1. MITRE ATT&CK
@@ -61,7 +61,7 @@ def extract_source_versions() -> dict:
                 }
                 break
 
-    # 2. CAPEC (атрибути Version та Date у кореневому тезі Attack_Pattern_Catalog)
+    # 2. CAPEC (attributes Version and Date in the root element Attack_Pattern_Catalog)
     capec_path = RAW_DIR / "capec_latest.xml"
     if capec_path.exists():
         for _, elem in ET.iterparse(capec_path, events=("start",)):
@@ -72,7 +72,7 @@ def extract_source_versions() -> dict:
                 }
                 break
 
-    # 3. CWE (всередині zip-архіву лежить cwec_vX.Y.xml)
+    # 3. CWE (inside the zip archive lies cwec_vX.Y.xml)
     cwe_zip_path = RAW_DIR / "cwe_latest.xml.zip"
     if cwe_zip_path.exists():
         with zipfile.ZipFile(cwe_zip_path, "r") as zf:
@@ -98,7 +98,7 @@ def extract_source_versions() -> dict:
             "count": kev_data.get("count", 0),
         }
 
-    # 5. NVD CVE (беремо timestamp з останнього завантаженого річного фіду)
+    # 5. NVD CVE (the latest downloaded file contains the timestamp and version)
     nvd_files = sorted(NVD_DIR.glob("nvdcve-2.0-*.json.gz"))
     if nvd_files:
         with gzip.open(nvd_files[-1], "rt", encoding="utf-8") as f:
@@ -114,34 +114,34 @@ def extract_source_versions() -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Завантаження повного набору CTI датасетів")
+    parser = argparse.ArgumentParser(description="Downloading the full set of CTI datasets")
     parser.add_argument(
         "--test-year",
         type=int,
         default=None,
-        help="Опціонально: завантажити NVD лише за один рік (за замовчуванням качаються всі 2002–2026)",
+        help="Optional: download NVD only for a single year (default is to download all years from 2002 to 2026)",
     )
     args = parser.parse_args()
 
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     NVD_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Завантаження статичних каталогів
+    # 1. Downloading static catalogs
     for filename, url in STATIC_SOURCES.items():
         dest = RAW_DIR / filename
         download_file(url, dest)
 
-    # 2. Завантаження всіх річних фідів NVD CVE 2.0 (2002 - 2026)
+    # 2. Downloading all yearly feeds of NVD CVE 2.0 (2002 - 2026)
     years = [args.test_year] if args.test_year else list(range(2002, 2027))
-    print(f"\nЗавантаження NVD CVE фідів за роки: {years[0]}–{years[-1]} ({len(years)} файлів)...")
+    print(f"\nDownloading NVD CVE feeds for years: {years[0]}–{years[-1]} ({len(years)} files)...")
     for year in years:
         filename = f"nvdcve-2.0-{year}.json.gz"
         url = f"https://nvd.nist.gov/feeds/json/cve/2.0/{filename}"
         dest = NVD_DIR / filename
         download_file(url, dest)
 
-    # 3. Автоматичне визначення версій усіх джерел
-    print("\nВизначення версій завантажених датасетів...")
+    # 3. Extracting version information from all downloaded files
+    print("\nExtracting version information from downloaded datasets...")
     versions = extract_source_versions()
 
     metadata = {
@@ -154,8 +154,8 @@ def main():
     with open(meta_path, "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2, ensure_ascii=False)
 
-    print("\n=== Зведення завантажених версій (для README.md) ===")
-    print(f"Дата завантаження: {metadata['downloaded_at_utc']}")
+    print("\n=== Summary of Downloaded Versions (for README.md) ===")
+    print(f"Download Date: {metadata['downloaded_at_utc']}")
     for src, info in versions.items():
         print(f"  * {src}: {info}")
 

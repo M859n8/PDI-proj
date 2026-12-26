@@ -97,7 +97,7 @@ def main() -> None:
             ]
         )
         run_cmd(["bash", "-c", "sudo rm -rf volumes/nebula/storaged*/nebula/*"])
-        run_cmd(["./scripts/load_nebula.sh", "full", "--clean"])
+        run_cmd(["./scripts/load_nebula.sh", "--clean"])
 
     print_summary()
 
