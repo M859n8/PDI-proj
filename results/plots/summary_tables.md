@@ -20,56 +20,56 @@
 
 | Query | Name | DB | Rows | p50 (ms) | p99 (ms) | Mean ± Std (ms) |
 |---|---|---|---:|---:|---:|---:|
-| Q1 | 1-hop: Product CVEs | neo4j-edge | 20 | 10.23 | 22.59 | 10.95 ± 3.25 |
-| Q1 | 1-hop: Product CVEs | neo4j-reified | 20 | 10.46 | 16.98 | 10.60 ± 2.15 |
-| Q1 | 1-hop: Product CVEs | nebula | 20 | 52.39 | 57.87 | 53.01 ± 2.26 |
-| Q2 | 2-hop: Provenance-filtered CWEs | neo4j-edge | 10 | 76.28 | 122.92 | 78.53 ± 12.76 |
-| Q2 | 2-hop: Provenance-filtered CWEs | neo4j-reified | 10 | 107.57 | 131.23 | 109.96 ± 10.99 |
-| Q2 | 2-hop: Provenance-filtered CWEs | nebula | 10 | 310.36 | 391.39 | 315.02 ± 38.50 |
-| Q3 | 2-hop: All CWEs (incl. ML) | neo4j-edge | 10 | 67.14 | 103.58 | 69.44 ± 11.61 |
-| Q3 | 2-hop: All CWEs (incl. ML) | neo4j-reified | 10 | 98.55 | 152.81 | 106.04 ± 20.29 |
-| Q3 | 2-hop: All CWEs (incl. ML) | nebula | 10 | 284.86 | 362.65 | 288.96 ± 38.42 |
-| Q4 | 4-hop: Product to ATT&CK Techniques | neo4j-edge | 8 | 8.57 | 25.50 | 9.41 ± 4.33 |
-| Q4 | 4-hop: Product to ATT&CK Techniques | neo4j-reified | 8 | 7.80 | 18.36 | 8.29 ± 2.68 |
-| Q4 | 4-hop: Product to ATT&CK Techniques | nebula | 8 | 62.64 | 70.41 | 62.97 ± 2.97 |
-| Q5 | Aggregation: Top CWEs per Vendor | neo4j-edge | 10 | 18.76 | 61.16 | 21.98 ± 10.19 |
-| Q5 | Aggregation: Top CWEs per Vendor | neo4j-reified | 10 | 29.64 | 68.83 | 32.98 ± 11.95 |
-| Q5 | Aggregation: Top CWEs per Vendor | nebula | 10 | 71.33 | 94.52 | 73.26 ± 8.15 |
-| Q6 | Aggregation: KEV CVEs per CWE | neo4j-edge | 10 | 18.48 | 58.35 | 22.56 ± 10.57 |
-| Q6 | Aggregation: KEV CVEs per CWE | neo4j-reified | 10 | 22.97 | 51.62 | 27.23 ± 9.26 |
-| Q6 | Aggregation: KEV CVEs per CWE | nebula | 10 | 82.05 | 116.95 | 73.08 ± 27.23 |
-| Q7 | Shortest Path: CVE to Technique | neo4j-edge | 1 | 6.38 | 13.12 | 6.63 ± 2.02 |
-| Q7 | Shortest Path: CVE to Technique | neo4j-reified | 1 | 5.57 | 14.60 | 6.47 ± 2.51 |
-| Q7 | Shortest Path: CVE to Technique | nebula | 1 | 53.01 | 59.29 | 53.09 ± 2.67 |
+| Q1 | 1-hop: Product CVEs | neo4j-edge | 20 | 4.89 | 7.20 | 5.01 ± 0.90 |
+| Q1 | 1-hop: Product CVEs | neo4j-reified | 20 | 4.59 | 6.42 | 4.79 ± 0.90 |
+| Q1 | 1-hop: Product CVEs | nebula | 20 | 3.79 | 6.14 | 3.93 ± 0.70 |
+| Q2 | 2-hop: Provenance-filtered CWEs | neo4j-edge | 10 | 100.89 | 141.70 | 102.64 ± 12.64 |
+| Q2 | 2-hop: Provenance-filtered CWEs | neo4j-reified | 10 | 191.00 | 335.23 | 174.77 ± 68.70 |
+| Q2 | 2-hop: Provenance-filtered CWEs | nebula | 10 | 271.08 | 351.04 | 278.07 ± 35.95 |
+| Q3 | 2-hop: All CWEs (incl. ML) | neo4j-edge | 10 | 90.96 | 158.83 | 93.47 ± 20.59 |
+| Q3 | 2-hop: All CWEs (incl. ML) | neo4j-reified | 10 | 58.16 | 71.12 | 60.26 ± 4.89 |
+| Q3 | 2-hop: All CWEs (incl. ML) | nebula | 10 | 247.26 | 331.85 | 257.21 ± 30.35 |
+| Q4 | 4-hop: Product to ATT&CK Techniques | neo4j-edge | 8 | 3.95 | 8.71 | 4.26 ± 1.24 |
+| Q4 | 4-hop: Product to ATT&CK Techniques | neo4j-reified | 8 | 4.33 | 6.42 | 4.46 ± 0.97 |
+| Q4 | 4-hop: Product to ATT&CK Techniques | nebula | 8 | 15.48 | 90.52 | 19.06 ± 18.19 |
+| Q5 | Aggregation: Top CWEs per Vendor | neo4j-edge | 10 | 12.64 | 22.23 | 13.61 ± 3.30 |
+| Q5 | Aggregation: Top CWEs per Vendor | neo4j-reified | 10 | 16.49 | 27.88 | 17.89 ± 3.96 |
+| Q5 | Aggregation: Top CWEs per Vendor | nebula | 10 | 55.46 | 67.04 | 56.08 ± 5.82 |
+| Q6 | Aggregation: KEV CVEs per CWE | neo4j-edge | 10 | 8.06 | 10.88 | 8.40 ± 0.97 |
+| Q6 | Aggregation: KEV CVEs per CWE | neo4j-reified | 10 | 12.69 | 22.16 | 13.58 ± 2.49 |
+| Q6 | Aggregation: KEV CVEs per CWE | nebula | 10 | 34.75 | 40.77 | 35.36 ± 2.63 |
+| Q7 | Shortest Path: CVE to Technique | neo4j-edge | 1 | 2.92 | 5.83 | 3.27 ± 0.92 |
+| Q7 | Shortest Path: CVE to Technique | neo4j-reified | 1 | 3.00 | 4.00 | 3.03 ± 0.44 |
+| Q7 | Shortest Path: CVE to Technique | nebula | 1 | 3.76 | 4.99 | 3.95 ± 0.43 |
 
 ## 4. Data Model Comparison (Neo4j: Edge vs Reified)
 
 | Query | Edge p50 (ms) | Reified p50 (ms) | Overhead (%) |
 |---|---:|---:|---:|
-| Q1 | 10.23 | 10.46 | +2.3% |
-| Q2 | 76.28 | 107.57 | +41.0% |
-| Q3 | 67.14 | 98.55 | +46.8% |
-| Q4 | 8.57 | 7.80 | -9.0% |
-| Q5 | 18.76 | 29.64 | +58.0% |
-| Q6 | 18.48 | 22.97 | +24.3% |
-| Q7 | 6.38 | 5.57 | -12.7% |
+| Q1 | 4.89 | 4.59 | -6.1% |
+| Q2 | 100.89 | 191.00 | +89.3% |
+| Q3 | 90.96 | 58.16 | -36.1% |
+| Q4 | 3.95 | 4.33 | +9.5% |
+| Q5 | 12.64 | 16.49 | +30.5% |
+| Q6 | 8.06 | 12.69 | +57.6% |
+| Q7 | 2.92 | 3.00 | +2.7% |
 
 ## 3. Throughput vs Concurrent Clients (Q2)
 
 | DB | Clients | Total Requests | Elapsed (s) | Throughput (req/s) |
 |---|---:|---:|---:|---:|
-| neo4j-edge | 1 | 10 | 0.70 | 14.28 |
-| neo4j-edge | 4 | 40 | 0.89 | 45.09 |
-| neo4j-edge | 8 | 80 | 1.36 | 58.79 |
-| neo4j-edge | 16 | 160 | 2.76 | 58.07 |
-| neo4j-reified | 1 | 10 | 1.28 | 7.82 |
-| neo4j-reified | 4 | 40 | 1.31 | 30.49 |
-| neo4j-reified | 8 | 80 | 2.15 | 37.23 |
-| neo4j-reified | 16 | 160 | 3.22 | 49.70 |
-| nebula | 1 | 10 | 3.85 | 2.60 |
-| nebula | 4 | 40 | 6.00 | 6.67 |
-| nebula | 8 | 80 | 12.56 | 6.37 |
-| nebula | 16 | 160 | 25.87 | 6.18 |
+| neo4j-edge | 1 | 10 | 0.60 | 16.67 |
+| neo4j-edge | 4 | 40 | 0.78 | 51.59 |
+| neo4j-edge | 8 | 80 | 1.31 | 60.88 |
+| neo4j-edge | 16 | 160 | 2.91 | 54.94 |
+| neo4j-reified | 1 | 10 | 0.96 | 10.43 |
+| neo4j-reified | 4 | 40 | 1.33 | 29.97 |
+| neo4j-reified | 8 | 80 | 1.60 | 50.15 |
+| neo4j-reified | 16 | 160 | 3.08 | 51.95 |
+| nebula | 1 | 10 | 2.48 | 4.03 |
+| nebula | 4 | 40 | 6.77 | 5.91 |
+| nebula | 8 | 80 | 12.63 | 6.33 |
+| nebula | 16 | 160 | 24.25 | 6.60 |
 
 ## 5. NebulaGraph Scaling
 
