@@ -148,6 +148,7 @@ python src/utils/verify_csv_chains.py
 Start the Docker Compose stack (Neo4j edge, Neo4j reified, and the 3-node NebulaGraph cluster) and import the full graph:
 
 ```bash
+chmod +x scripts/*.sh
 ./scripts/load_neo4j.sh
 ./scripts/load_nebula.sh
 ```
@@ -182,6 +183,15 @@ Reads raw/summary CSVs from `results/` and outputs charts and `summary_tables.md
 
 ```bash
 python src/utils/plot_results.py
+```
+
+### 6. Cleanup
+
+To stop containers and remove downloaded data, database volumes, and optionally benchmark results:
+
+```bash
+./scripts/cleanup.sh --keep-results   # keep results/ for grading/reporting
+./scripts/cleanup.sh                  # full clean reset
 ```
 
 ## Query Workload (`src/queries.py`)

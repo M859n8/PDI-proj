@@ -1,10 +1,7 @@
-"""Run the incremental loading benchmark with warm-up and write a summary CSV.
-
-Executes optional untimed warm-up run(s), then runs benchmark_incremental.py
-functions (default: 3 timed runs), appends each timed run to
-results/loading_stats.csv, and writes aggregated statistics to
-results/incremental_import_summary.csv matching bulk_import_summary.csv:
-  db,model,method,measurement_count,time_mean_sec,time_stddev_sec,time_min_sec,time_max_sec,disk_mean_mb,generated_at_utc
+"""Experiment 1b: Incremental loading (3 timed runs per DB/model)
+Run incremental loading iterations for Neo4j and NebulaGraph and print summary stats.
+Outputs results to results/loading_stats.csv 
+    and agregated summary to results/incremental_import_summary.csv.
 """
 
 import argparse
@@ -18,7 +15,7 @@ from neo4j import GraphDatabase
 from nebula3.Config import Config
 from nebula3.gclient.net import ConnectionPool
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import src.benchmarks.benchmark_incremental as bi
 
 SUMMARY_CSV = Path("results/incremental_import_summary.csv")

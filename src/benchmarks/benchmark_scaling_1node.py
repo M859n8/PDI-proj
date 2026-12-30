@@ -161,9 +161,19 @@ def run_import(yaml_template: Path) -> float:
 
 
 def get_disk_mb() -> int:
+    # res = subprocess.run(
+    #     "sudo du -sm volumes/nebula_1node/storaged0/nebula 2>/dev/null | awk '{print $1+0}'",
+    #     shell=True, text=True, capture_output=True,
+    # )
     res = subprocess.run(
-        "sudo du -sm volumes/nebula_1node/storaged0/nebula 2>/dev/null | awk '{print $1+0}'",
-        shell=True, text=True, capture_output=True,
+        [
+            "docker", "run", "--rm",
+            "-v", f"{Path.cwd() / 'volumes'}:/v:ro",
+            "alpine", "sh", "-c",
+            "du -sm /v/nebula_1node/storaged0/nebula 2>/dev/null | awk '{print $1+0}'",
+        ],
+        text=True,
+        capture_output=True,
     )
     try:
         return int(res.stdout.strip() or "0")
@@ -272,7 +282,16 @@ def main() -> None:
     finally:
         print("\n=== Cleaning up temporary 1-node NebulaGraph cluster ===")
         subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, "down", "-v"], check=False)
-        subprocess.run(["sudo", "rm", "-rf", "volumes/nebula_1node"], check=False)
+        # subprocess.run(["sudo", "rm", "-rf", "volumes/nebula_1node"], check=False)
+        subprocess.run(
+            [
+                "docker", "run", "--rm",
+                "-v", f"{Path.cwd() / 'volumes'}:/v",
+                "alpine", "sh", "-c",
+                "rm -rf /v/nebula_1node",
+            ],
+            check=False,
+        )
 
 
 if __name__ == "__main__":

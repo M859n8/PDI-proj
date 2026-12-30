@@ -120,11 +120,19 @@ def get_space_disk_mb(space: str) -> int:
             break
     if not space_id:
         return 0
-    cmd = (
-        f"sudo du -sm volumes/nebula/storaged*/nebula/{space_id} 2>/dev/null "
-        f"| awk '{{sum+=$1}} END {{print sum+0}}'"
-    )
-    res = subprocess.run(cmd, shell=True, text=True, capture_output=True)
+    # cmd = (
+    #     f"sudo du -sm volumes/nebula/storaged*/nebula/{space_id} 2>/dev/null "
+    #     f"| awk '{{sum+=$1}} END {{print sum+0}}'"
+    # )
+    # res = subprocess.run(cmd, shell=True, text=True, capture_output=True)
+    cmd = [
+        "docker", "run", "--rm",
+        "-v", f"{Path.cwd() / 'volumes'}:/v:ro",
+        "alpine", "sh", "-c",
+        f"du -sm /v/nebula/storaged*/nebula/{space_id} 2>/dev/null "
+        f"| awk '{{sum+=$1}} END {{print sum+0}}'",
+    ]
+    res = subprocess.run(cmd, text=True, capture_output=True)
     try:
         return int(res.stdout.strip() or "0")
     except ValueError:
@@ -223,7 +231,7 @@ def main() -> None:
         "load_time_sec", "disk_mb", "query", "p50_ms", "p99_ms", "mean_ms",
         "timestamp_utc",
     ]
-    write_header = not OUTPUT_CSV.exists()
+    write_header = not OUTPUT_CSV.exists() or OUTPUT_CSV.stat().st_size == 0
 
     with OUTPUT_CSV.open("a", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)

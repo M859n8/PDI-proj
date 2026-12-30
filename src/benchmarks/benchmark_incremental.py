@@ -54,7 +54,7 @@ def generate_batch(n: int) -> list[dict]:
 def append_stat(db: str, model: str, method: str, vertices: int, edges: int, time_sec: float, disk_mb: float = 0.0) -> None:
     """Append a single measurement row to results/loading_stats.csv."""
     STATS_CSV.parent.mkdir(parents=True, exist_ok=True)
-    write_header = not STATS_CSV.exists()
+    write_header = not STATS_CSV.exists() or STATS_CSV.stat().st_size == 0
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     with STATS_CSV.open("a", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)

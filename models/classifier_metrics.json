@@ -1,8 +1,8 @@
 {
-  "accuracy": 0.6988,
-  "macro_f1": 0.2318,
-  "weighted_f1": 0.6772,
-  "num_classes": 306,
-  "train_size": 280292,
-  "test_size": 70073
+  "accuracy": 0.7018,
+  "macro_f1": 0.2407,
+  "weighted_f1": 0.6803,
+  "num_classes": 311,
+  "train_size": 294337,
+  "test_size": 73585
 }

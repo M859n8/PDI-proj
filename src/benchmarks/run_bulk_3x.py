@@ -1,4 +1,8 @@
-"""Run clean bulk-import iterations for Neo4j and NebulaGraph and print summary stats."""
+"""Experiment 1a: Bulk import (3 clean runs per DB/model)
+Run clean bulk-import iterations for Neo4j and NebulaGraph and print summary stats.
+Outputs results to results/loading_stats.csv 
+    and agregated summary to results/bulk_import_summary.csv.
+"""
 
 import csv
 import subprocess
@@ -14,7 +18,7 @@ SUMMARY_CSV = Path("results/bulk_import_summary.csv")
 
 
 def run_cmd(cmd: list[str]) -> None:
-    print(f"$ {' '.join(cmd)}")
+    # print(f"$ {' '.join(cmd)}")
     subprocess.run(cmd, check=True)
 
 
@@ -96,7 +100,15 @@ def main() -> None:
                 "nebula-graphd", "nebula-storaged0", "nebula-storaged1", "nebula-storaged2",
             ]
         )
-        run_cmd(["bash", "-c", "sudo rm -rf volumes/nebula/storaged*/nebula/*"])
+        # run_cmd(["bash", "-c", "sudo rm -rf volumes/nebula/storaged*/nebula/*"])
+        run_cmd(
+            [
+                "docker", "run", "--rm",
+                "-v", f"{Path.cwd() / 'volumes'}:/v",
+                "alpine", "sh", "-c",
+                "rm -rf /v/nebula/storaged*/nebula/*",
+            ]
+        )
         run_cmd(["./scripts/load_nebula.sh", "--clean"])
 
     print_summary()

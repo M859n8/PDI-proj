@@ -23,8 +23,8 @@ SPACE="cti_graph"
 DATA_DIR="$(pwd)/data/processed/nebula_ready"
 CONFIG_FILE="$(pwd)/scripts/nebula_import.yaml"
 
-echo "=== Preparing headerless CSV files for NebulaGraph ==="
 if [[ ! -d data/processed/nebula_ready ]]; then
+  echo "=== Preparing headerless CSV files for NebulaGraph ==="
   python3 src/etl/05_prepare_nebula_csv.py
 fi
 
@@ -153,7 +153,8 @@ echo ""
 echo "=== NEBULAGRAPH BULK IMPORT RESULTS (${SPACE}) ==="
 echo "Import time: ${NEBULA_TIME} s"
 echo "Disk size:   ${DISK_MB} MB"
-echo "${STATS_OUT}"
+# echo "${STATS_OUT}"
+echo "Loaded:      ${VERTICES:-0} vertices, ${EDGES:-0} edges"
 
 # --- Append bulk import stats to results/loading_stats.csv ---
 mkdir -p results

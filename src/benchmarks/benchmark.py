@@ -1,4 +1,4 @@
-"""Benchmark harness for Neo4j (edge & reified) and NebulaGraph.
+""" Experiments 2 & 3: Benchmark harness for Neo4j (edge & reified) and NebulaGraph.
 
 Measures:
   1. Single-client query latency (warm-up + repeated runs -> p50, p95, p99, mean, std).
@@ -11,6 +11,7 @@ Outputs:
 """
 
 import csv
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -21,6 +22,7 @@ from neo4j import GraphDatabase
 from nebula3.Config import Config
 from nebula3.gclient.net import ConnectionPool
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from queries import WORKLOAD, QueryDef
 
 RESULTS_DIR = Path("results")
