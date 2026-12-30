@@ -47,7 +47,7 @@ def sanitize_row(row: list[str], is_edge: bool) -> list[str]:
 
 
 def prepare():
-    for base in (DST_FULL):
+    for base in (DST_FULL,):
         if base.exists():
             shutil.rmtree(base)
         (base / "nodes").mkdir(parents=True, exist_ok=True)

@@ -16,6 +16,7 @@ MODEL_DIR = Path("models")
 IGNORED_CWES = {"NVD-CWE-noinfo", "NVD-CWE-Other"}
 
 
+# Extrcacts CVE records from the NVD JSON files with primary CWE
 def extract_cve_records() -> pd.DataFrame:
     records = []
     files = sorted(NVD_DIR.glob("nvdcve-2.0-*.json.gz"))
@@ -57,7 +58,9 @@ def main():
     print(f"      Done in {time.time() - t0:.1f} s.")
 
     total_cves = len(df)
+    #CVE with known CWE
     labeled_df = df.dropna(subset=["cwe"]).copy()
+    # CVE without known CWE (will be predicted by the ML model)
     unlabeled_count = total_cves - len(labeled_df)
 
     print(f"\nTotal active CVEs: {total_cves}")
@@ -81,6 +84,7 @@ def main():
 
     print(f"\n[2/4] Vectorizing text (TF-IDF) for {len(X_train)} records...")
     t1 = time.time()
+    # transform the text data into TF-IDF features
     vectorizer = TfidfVectorizer(
         max_features=20000,
         ngram_range=(1, 2),
@@ -91,7 +95,7 @@ def main():
     X_test_vec = vectorizer.transform(X_test)
     print(f"      TF-IDF completed in {time.time() - t1:.1f} s. Matrix size: {X_train_vec.shape}")
 
-    print("\n[3/4] Training the classifier (Logistic Regression via SGD, verbose=1)...")
+    print("\n[3/4] Training the classifier (Logistic Regression via SGD, verbose=0)...")
     t2 = time.time()
     clf = SGDClassifier(
         loss="log_loss",      # Logistic regression (supports predict_proba for confidence)
@@ -100,7 +104,7 @@ def main():
         tol=1e-3,
         n_jobs=-1,            
         random_state=42,
-        verbose=1,            # Prints progress of each epoch
+        verbose=0,            # disables Prints progress of each epoch
     )
     clf.fit(X_train_vec, y_train)
     print(f"      Training completed in {time.time() - t2:.1f} s.")

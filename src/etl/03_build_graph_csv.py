@@ -18,7 +18,7 @@ EDGES_DIR = OUT_DIR / "edges"
 
 IGNORED_CWES = {"NVD-CWE-noinfo", "NVD-CWE-Other"}
 
-
+# heplper function to clean text
 def clean_text(text: str, max_len: int = 300) -> str:
     """Cleans and truncates text to a maximum length. Removes excessive whitespace."""
     if not text:
@@ -26,7 +26,7 @@ def clean_text(text: str, max_len: int = 300) -> str:
     cleaned = re.sub(r"\s+", " ", text).strip()
     return cleaned[:max_len]
 
-
+# helper
 def load_cisa_kev() -> dict:
     """Returns a dictionary {cve_id: date_added} for vulnerabilities in the CISA KEV catalog."""
     kev_path = RAW_DIR / "cisa_kev.json"
@@ -38,7 +38,7 @@ def load_cisa_kev() -> dict:
         if "cveID" in v
     }
 
-
+# Creates cwe nodes and hierarchy edges (child_cwe_id, parent_cwe_id)
 def parse_cwe() -> tuple[dict, list]:
     """Parses CWE from a zip archive. Returns a dictionary of CWE nodes and a list of hierarchy edges."""
     cwe_nodes = {}
@@ -74,7 +74,7 @@ def parse_cwe() -> tuple[dict, list]:
     cwe_edges = [(src, dst) for src, dst in cwe_edges if src in cwe_nodes and dst in cwe_nodes]
     return cwe_nodes, cwe_edges
 
-
+# Creates CAPEC nodes and edges to CWE and MITRE ATT&CK techniques
 def parse_capec() -> tuple[dict, list, list]:
     """Parses CAPEC XML. Returns CAPEC nodes, CWE->CAPEC edges, and CAPEC->Technique edges."""
     capec_nodes = {}
@@ -116,7 +116,7 @@ def parse_capec() -> tuple[dict, list, list]:
 
     return capec_nodes, cwe_to_capec, capec_to_tech
 
-
+# Create MITRE ATT&CK nodes and edges for groups and software using techniques
 def parse_attack() -> tuple[dict, dict, dict, list, list]:
     """Parses MITRE ATT&CK STIX 2.1 JSON."""
     attack_path = RAW_DIR / "mitre_attack_enterprise.json"
@@ -184,7 +184,7 @@ def parse_attack() -> tuple[dict, dict, dict, list, list]:
     software_nodes = {v["software_id"]: v for v in software.values()}
     return techniques, group_nodes, software_nodes, list(set(group_uses_tech)), list(set(software_uses_tech))
 
-
+# Helper function to extract unique (vendor, product) pairs from NVD configurations
 def extract_cpe_vendors_products(configurations: list) -> set[tuple[str, str]]:
     """Extracts unique (vendor, product) pairs from NVD configurations."""
     pairs = set()
@@ -207,7 +207,7 @@ def extract_cpe_vendors_products(configurations: list) -> set[tuple[str, str]]:
         walk_nodes(cfg.get("nodes", []))
     return pairs
 
-
+# Process all CVEs, extract products/vendors, and add ML-predicted CWEs
 def process_nvd_and_ml(kev_map: dict, valid_cwes: set, clf_pipeline):
     """Processes all CVEs, extracts products/vendors, and adds ML-predicted CWEs."""
     cve_nodes = []

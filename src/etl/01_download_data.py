@@ -19,6 +19,7 @@ STATIC_SOURCES = {
 }
 
 
+# Downloads a file from the given URL to the specified destination path.
 def download_file(url: str, dest: Path) -> bool:
     if dest.exists() and dest.stat().st_size > 0:
         print(f"[SKIP] {dest.name} already exists.")
@@ -43,7 +44,7 @@ def download_file(url: str, dest: Path) -> bool:
         print(f"[ERROR] Failed to download {url}: {e}")
         return False
 
-
+# Extracts version information from the downloaded data
 def extract_source_versions() -> dict:
     """Extracts exact version numbers and release dates from downloaded files."""
     versions = {}
