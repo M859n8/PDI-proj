@@ -8,7 +8,8 @@ from nebula3.Config import Config
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from queries import WORKLOAD
 
-
+# Works with Neo4j
+# Open a connection to Neo4j and execute a Cypher query, returning the results as a list of dictionaries.
 def run_neo4j(uri: str, query: str, params: dict) -> list[dict]:
     """Execute a Cypher query against a Neo4j instance and return rows as dicts."""
     driver = GraphDatabase.driver(uri, auth=("neo4j", "password123"))
@@ -18,7 +19,7 @@ def run_neo4j(uri: str, query: str, params: dict) -> list[dict]:
     driver.close()
     return rows
 
-
+# Prepare parameters for Nebula 
 def format_ngql_params(ngql: str, params: dict) -> str:
     """Substitute query parameters into an nGQL string literal."""
     q = ngql
@@ -31,7 +32,7 @@ def format_ngql_params(ngql: str, params: dict) -> str:
             q = q.replace(f"${k}", str(v))
     return q
 
-
+# Works with NebulaGraph
 def run_nebula(pool: ConnectionPool, ngql: str, params: dict) -> list[dict]:
     """Execute an nGQL query against NebulaGraph and return rows as dicts."""
     q = format_ngql_params(ngql, params)
