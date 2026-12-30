@@ -40,7 +40,7 @@ MEASURED_RUNS = 30
 CONCURRENCY_LEVELS = [1, 4, 8, 16]
 REQUESTS_PER_WORKER = 10
 
-
+# For NebulaGraph
 def format_ngql_params(ngql: str, params: dict) -> str:
     """Substitute query parameters into an nGQL string."""
     q = ngql
@@ -81,6 +81,7 @@ def benchmark_latency() -> None:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
+    # Connect to all database targets.
     driver_edge = GraphDatabase.driver(NEO4J_EDGE_URI, auth=NEO4J_AUTH)
     driver_reif = GraphDatabase.driver(NEO4J_REIFIED_URI, auth=NEO4J_AUTH)
 
@@ -99,6 +100,7 @@ def benchmark_latency() -> None:
     raw_rows = []
     summary_rows = []
 
+    # Measure each workload query sequentially.
     print(f"=== LATENCY BENCHMARK (warmup={WARMUP_RUNS}, runs={MEASURED_RUNS}) ===")
     for q in WORKLOAD:
         print(f"\n[{q.qid}] {q.name}")
@@ -132,6 +134,7 @@ def benchmark_latency() -> None:
             ])
             print(f"  {db_name:14s} | rows={row_count:3d} | p50={p50:7.2f}ms | p99={p99:7.2f}ms | mean={mean:7.2f}±{std:5.2f}ms")
 
+    # Save raw measurements and latency summaries.
     with RAW_CSV.open("w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["timestamp", "db", "qid", "hops", "run", "latency_ms", "rows"])
@@ -148,7 +151,7 @@ def benchmark_latency() -> None:
     print(f"\nSaved raw latency data to     {RAW_CSV}")
     print(f"Saved latency summary data to {SUMMARY_CSV}")
 
-    # Throughput benchmark using mixed representative query (Q2 provenance-filtered 2-hop)
+    # Measure concurrent throughput with Q2.
     throughput_query: QueryDef = next(q for q in WORKLOAD if q.qid == "Q2")
     throughput_rows = []
     print(f"\n=== THROUGHPUT BENCHMARK (query={throughput_query.qid}, req/worker={REQUESTS_PER_WORKER}) ===")

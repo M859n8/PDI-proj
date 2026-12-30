@@ -39,23 +39,15 @@ MEASURED_RUNS = 15
 
 
 def find_importer_yaml() -> Path:
-    candidates = [
-        Path("scripts/nebula_import.yaml"),
-        Path("nebula_import.yaml"),
-        Path("data/processed/nebula_ready/nebula_import.yaml"),
-    ]
-    for p in candidates:
-        if p.exists():
-            return p
-    found = list(Path(".").glob("**/nebula_import.yaml"))
-    if found:
-        return found[0]
-    raise FileNotFoundError(
-        "nebula_import.yaml not found. Place it in scripts/nebula_import.yaml."
-    )
+    """Check that the importer config exists in scripts/."""
+    path = Path("scripts/nebula_import.yaml")
+    if not path.is_file():
+        raise FileNotFoundError(f"Importer config not found: {path}")
+    return path
 
 
 def format_ngql_params(ngql: str, params: dict) -> str:
+    """Fill query parameters into an nGQL string."""
     q = ngql
     for k, v in params.items():
         if isinstance(v, str):
@@ -68,10 +60,12 @@ def format_ngql_params(ngql: str, params: dict) -> str:
 
 
 def run_cmd(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess:
+    """Run a shell command and return its result."""
     return subprocess.run(cmd, text=True, capture_output=True, check=check)
 
 
 def run_console_ngql(ngql: str) -> str:
+    """Run an nGQL command through the Nebula console."""
     cmd = [
         "docker", "run", "--rm", "-i",
         "--network", NETWORK,
@@ -84,6 +78,7 @@ def run_console_ngql(ngql: str) -> str:
 
 
 def wait_for_graphd(timeout_sec: int = 60) -> None:
+    """Wait until the temporary Nebula server responds."""
     print("Waiting for temporary 1-node nebula1-graphd...")
     deadline = time.time() + timeout_sec
     while time.time() < deadline:
@@ -97,6 +92,7 @@ def wait_for_graphd(timeout_sec: int = 60) -> None:
 
 
 def extract_ddl_from_load_script() -> list[str]:
+    """Read schema commands from the Nebula load script."""
     if not LOAD_SCRIPT.exists():
         raise FileNotFoundError(f"{LOAD_SCRIPT} not found.")
     text = LOAD_SCRIPT.read_text(encoding="utf-8")
@@ -113,6 +109,7 @@ def extract_ddl_from_load_script() -> list[str]:
 
 
 def build_schema_ngql() -> str:
+    """Build commands to create the test graph space and schema."""
     ddl_stmts = extract_ddl_from_load_script()
     lines = [
         f"CREATE SPACE IF NOT EXISTS {SPACE} "
@@ -126,6 +123,7 @@ def build_schema_ngql() -> str:
 
 
 def run_import(yaml_template: Path) -> float:
+    """Import processed CSV data and return the elapsed time."""
     text = yaml_template.read_text(encoding="utf-8")
     patched = re.sub(r"\bcti_graph\b", SPACE, text)
     # Point importer to nebula1-graphd inside the isolated network
@@ -161,6 +159,7 @@ def run_import(yaml_template: Path) -> float:
 
 
 def get_disk_mb() -> int:
+    """Measure the temporary database's disk usage in megabytes."""
     # res = subprocess.run(
     #     "sudo du -sm volumes/nebula_1node/storaged0/nebula 2>/dev/null | awk '{print $1+0}'",
     #     shell=True, text=True, capture_output=True,
@@ -182,12 +181,14 @@ def get_disk_mb() -> int:
 
 
 def percentile(values: list[float], p: float) -> float:
+    """Return the requested percentile from measured values."""
     s = sorted(values)
     idx = min(len(s) - 1, max(0, int(round((p / 100.0) * (len(s) - 1)))))
     return s[idx]
 
 
 def bench_queries() -> dict[str, dict[str, float]]:
+    """Measure Q1-Q7 latency on the temporary database."""
     cfg = Config()
     cfg.max_connection_pool_size = 4
     pool = ConnectionPool()
@@ -229,6 +230,7 @@ def bench_queries() -> dict[str, dict[str, float]]:
 
 
 def main() -> None:
+    # Prepare the importer config and output file.
     yaml_template = find_importer_yaml()
     print(f"Using importer config: {yaml_template}")
     ddl_count = len(extract_ddl_from_load_script())
@@ -236,6 +238,7 @@ def main() -> None:
     OUTPUT_CSV.parent.mkdir(parents=True, exist_ok=True)
 
     try:
+        # Start the temporary cluster and prepare its schema.
         print("\n=== Starting temporary 1-node NebulaGraph cluster ===")
         run_cmd(["docker", "compose", "-f", COMPOSE_FILE, "up", "-d"])
         wait_for_graphd()
@@ -251,6 +254,7 @@ def main() -> None:
         load_sec = run_import(yaml_template)
         print(f"     Import time: {load_sec:.3f}s")
 
+        # Measure disk usage and query latency.
         time.sleep(3)
         disk_mb = get_disk_mb()
         print(f"     Disk size  : {disk_mb} MB")
@@ -258,6 +262,7 @@ def main() -> None:
         print("  4. Running Q1-Q7 query latency benchmark...")
         q_stats = bench_queries()
 
+        # Append measurements to the scaling results.
         header = [
             "config", "partition_num", "replica_factor", "storage_nodes",
             "load_time_sec", "disk_mb", "query", "p50_ms", "p99_ms", "mean_ms",
@@ -280,6 +285,7 @@ def main() -> None:
 
         print(f"\nAppended 1-node scaling results to {OUTPUT_CSV}")
     finally:
+        # Always stop and remove the temporary cluster.
         print("\n=== Cleaning up temporary 1-node NebulaGraph cluster ===")
         subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, "down", "-v"], check=False)
         # subprocess.run(["sudo", "rm", "-rf", "volumes/nebula_1node"], check=False)

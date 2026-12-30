@@ -117,9 +117,13 @@ def main() -> None:
     parser.add_argument("--warmup", type=int, default=1, help="Number of untimed warm-up runs (default: 1)")
     args = parser.parse_args()
 
+    # 1. Check database connections.
     check_connections()
+
+    # 2. Generate synthetic records.
     records = bi.generate_batch(bi.NUM_RECORDS)
 
+    # 3. Run untimed warm-up iterations.
     run_warmup(records, args.warmup)
 
     measurements: dict[tuple[str, str], list[float]] = {
@@ -133,6 +137,7 @@ def main() -> None:
         f"({args.runs} timed runs, {bi.NUM_RECORDS} CVEs, batch={bi.BATCH_SIZE}) ==="
     )
 
+    # 4. Run timed inserts; each benchmark cleans up its test data.
     for run_idx in range(1, args.runs + 1):
         print(f"\n--- Run {run_idx}/{args.runs} ---")
 

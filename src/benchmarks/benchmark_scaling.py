@@ -41,23 +41,15 @@ MEASURED_RUNS = 15
 
 
 def find_importer_yaml() -> Path:
-    candidates = [
-        Path("scripts/nebula_import.yaml"),
-        Path("nebula_import.yaml"),
-        Path("data/processed/nebula_ready/nebula_import.yaml"),
-    ]
-    for p in candidates:
-        if p.exists():
-            return p
-    found = list(Path(".").glob("**/nebula_import.yaml"))
-    if found:
-        return found[0]
-    raise FileNotFoundError(
-        "nebula_import.yaml not found. Place it in scripts/nebula_import.yaml."
-    )
+    """Check that the importer config exists in scripts/."""
+    path = Path("scripts/nebula_import.yaml")
+    if not path.is_file():
+        raise FileNotFoundError(f"Importer config not found: {path}")
+    return path
 
 
 def format_ngql_params(ngql: str, params: dict) -> str:
+    """Fill query parameters into an nGQL string."""
     q = ngql
     for k, v in params.items():
         if isinstance(v, str):
@@ -70,6 +62,7 @@ def format_ngql_params(ngql: str, params: dict) -> str:
 
 
 def run_console_ngql(ngql: str) -> str:
+    """Run an nGQL command through the Nebula console."""
     cmd = [
         "docker", "run", "--rm", "-i",
         "--network", NETWORK,
@@ -82,6 +75,7 @@ def run_console_ngql(ngql: str) -> str:
 
 
 def extract_ddl_from_load_script() -> list[str]:
+    """Read schema commands from the Nebula load script."""
     if not LOAD_SCRIPT.exists():
         raise FileNotFoundError(f"{LOAD_SCRIPT} not found.")
     text = LOAD_SCRIPT.read_text(encoding="utf-8")
@@ -98,6 +92,7 @@ def extract_ddl_from_load_script() -> list[str]:
 
 
 def build_schema_ngql(space: str, partition_num: int, replica_factor: int) -> str:
+    """Build commands to create a configured graph space."""
     ddl_stmts = extract_ddl_from_load_script()
     lines = [
         f"CREATE SPACE IF NOT EXISTS {space} "
@@ -111,6 +106,7 @@ def build_schema_ngql(space: str, partition_num: int, replica_factor: int) -> st
 
 
 def get_space_disk_mb(space: str) -> int:
+    """Measure a graph space's disk usage in megabytes."""
     out = run_console_ngql(f"DESCRIBE SPACE {space};")
     space_id = None
     for line in out.splitlines():
@@ -140,6 +136,7 @@ def get_space_disk_mb(space: str) -> int:
 
 
 def run_import(yaml_template: Path, space: str) -> float:
+    """Import processed CSV data and return the elapsed time."""
     text = yaml_template.read_text(encoding="utf-8")
     patched = re.sub(r"\bcti_graph\b", space, text)
 
@@ -173,12 +170,14 @@ def run_import(yaml_template: Path, space: str) -> float:
 
 
 def percentile(values: list[float], p: float) -> float:
+    """Return the requested percentile from measured values."""
     s = sorted(values)
     idx = min(len(s) - 1, max(0, int(round((p / 100.0) * (len(s) - 1)))))
     return s[idx]
 
 
 def bench_queries(space: str) -> dict[str, dict[str, float]]:
+    """Measure query latency for one graph space."""
     cfg = Config()
     cfg.max_connection_pool_size = 4
     pool = ConnectionPool()
@@ -220,6 +219,7 @@ def bench_queries(space: str) -> dict[str, dict[str, float]]:
 
 
 def main() -> None:
+    # Prepare the importer config and output file.
     yaml_template = find_importer_yaml()
     print(f"Using importer config: {yaml_template}")
     ddl_count = len(extract_ddl_from_load_script())
@@ -238,6 +238,7 @@ def main() -> None:
         if write_header:
             writer.writerow(header)
 
+        # Create, import, and measure each scaling configuration.
         for label, part_num, rep_factor in CONFIGS:
             space = f"cti_scale_{label}"
             print(f"\n=== [{label}] space={space} | partitions={part_num} | replicas={rep_factor} ===")
@@ -258,6 +259,7 @@ def main() -> None:
             print("  3. Running query latency benchmark...")
             q_stats = bench_queries(space)
 
+            # Save measurements before dropping the temporary space.
             ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             for q_name, stats in q_stats.items():
                 writer.writerow([
