@@ -1,17 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+TMP_LOG=$(mktemp)
+trap 'rm -f "$TMP_LOG"' EXIT
+
+run_quiet() {
+  if ! "$@" >"$TMP_LOG" 2>&1; then
+    echo "ERROR: command failed: $*" >&2
+    cat "$TMP_LOG" >&2
+    exit 1
+  fi
+}
+
 mkdir -p scripts
-python3 src/etl/04_prepare_neo4j_headers.py
+if [[ ! -d data/processed/neo4j_ready ]]; then
+  python3 src/etl/04_prepare_neo4j_headers.py
+fi
 
 echo "=== Stopping and cleaning Neo4j containers before offline bulk import ==="
-docker compose stop neo4j-edge neo4j-reified || true
-docker compose run --rm --entrypoint "" neo4j-edge rm -rf /data/databases/neo4j /data/transactions/neo4j
-docker compose run --rm --entrypoint "" neo4j-reified rm -rf /data/databases/neo4j /data/transactions/neo4j
+docker compose stop neo4j-edge neo4j-reified >/dev/null 2>&1 || true
+run_quiet docker compose run --rm --entrypoint "" neo4j-edge rm -rf /data/databases/neo4j /data/transactions/neo4j
+run_quiet docker compose run --rm --entrypoint "" neo4j-reified rm -rf /data/databases/neo4j /data/transactions/neo4j
 
 echo "=== [1/2] Bulk import into Neo4j (Model 1: Edge Properties) ==="
 START_EDGE=$(date +%s.%N)
-docker compose run --rm --entrypoint "" neo4j-edge neo4j-admin database import full neo4j \
+run_quiet docker compose run --rm --entrypoint "" neo4j-edge neo4j-admin database import full neo4j \
   --overwrite-destination=true \
   --skip-bad-relationships=true \
   --nodes=CVE=/import/neo4j_ready/nodes/cve.csv \
@@ -32,10 +45,11 @@ docker compose run --rm --entrypoint "" neo4j-edge neo4j-admin database import f
   --relationships=USES=/import/neo4j_ready/edges/software_uses_technique.csv
 END_EDGE=$(date +%s.%N)
 EDGE_TIME=$(python3 -c "print(round($END_EDGE - $START_EDGE, 3))")
+echo "Done in ${EDGE_TIME} s"
 
 echo "=== [2/2] Bulk import into Neo4j (Model 2: Reified Statements) ==="
 START_REIF=$(date +%s.%N)
-docker compose run --rm --entrypoint "" neo4j-reified neo4j-admin database import full neo4j \
+run_quiet docker compose run --rm --entrypoint "" neo4j-reified neo4j-admin database import full neo4j \
   --overwrite-destination=true \
   --skip-bad-relationships=true \
   --nodes=CVE=/import/neo4j_ready/nodes/cve.csv \
@@ -60,9 +74,10 @@ docker compose run --rm --entrypoint "" neo4j-reified neo4j-admin database impor
   --relationships=USES=/import/neo4j_ready/edges/software_uses_technique.csv
 END_REIF=$(date +%s.%N)
 REIF_TIME=$(python3 -c "print(round($END_REIF - $START_REIF, 3))")
+echo "Done in ${REIF_TIME} s"
 
 echo "=== Starting Neo4j servers ==="
-docker compose up -d neo4j-edge neo4j-reified
+run_quiet docker compose up -d neo4j-edge neo4j-reified
 
 echo "=== Creating base property indexes in Neo4j (edge and reified) ==="
 python3 - << 'PY'
@@ -85,7 +100,6 @@ indexes = [
 
 for name, uri in uris:
     driver = None
-    # Wait for Bolt port to become ready
     for _ in range(30):
         try:
             candidate = GraphDatabase.driver(uri, auth=("neo4j", "password123"))
@@ -107,8 +121,8 @@ for name, uri in uris:
     print(f"Indexes ensured for {name}")
 PY
 
-EDGE_DISK_MB=$(sudo du -sm volumes/neo4j_edge/data/databases/neo4j 2>/dev/null | cut -f1 || echo "0")
-REIF_DISK_MB=$(sudo du -sm volumes/neo4j_reified/data/databases/neo4j 2>/dev/null | cut -f1 || echo "0")
+EDGE_DISK_MB=$(docker run --rm -v "$(pwd)/volumes:/v:ro" alpine sh -c 'du -sm /v/neo4j_edge/data/databases/neo4j 2>/dev/null | cut -f1' 2>/dev/null || echo "0")
+REIF_DISK_MB=$(docker run --rm -v "$(pwd)/volumes:/v:ro" alpine sh -c 'du -sm /v/neo4j_reified/data/databases/neo4j 2>/dev/null | cut -f1' 2>/dev/null || echo "0")
 
 echo ""
 echo "=== NEO4J BULK IMPORT RESULTS ==="
