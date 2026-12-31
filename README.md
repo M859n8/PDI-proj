@@ -115,7 +115,6 @@ python src/etl/run_etl.py
 python src/utils/verify_csv_chains.py
 ```
 
-*(Note: use `python src/etl/01_download_data.py --test-year 2024` only if you want a quick single-year smoke test.)*
 
 ### 3. Deploy Databases & Bulk Load
 
