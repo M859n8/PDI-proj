@@ -1,5 +1,8 @@
 # Project 5: Graph Database Benchmark for a Large CTI Knowledge Graph
 
+Author: Maryna Kucher , xkuche01
+
+
 A benchmark and comparative study of graph databases and provenance data models for a large-scale **Cyber Threat Intelligence (CTI)** knowledge graph. The project integrates five public security datasets, enriches missing vulnerability-to-weakness links using a text classifier, and evaluates **Neo4j** (single-node Community Edition) against a distributed **NebulaGraph** cluster (3 storage nodes).
 
 ## Research Question
