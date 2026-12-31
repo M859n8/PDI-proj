@@ -178,4 +178,5 @@ services:
 
 networks:
   cti-net:
+    name: pdi-proj_cti-net
     driver: bridge

@@ -71,4 +71,5 @@ services:
 
 networks:
   nebula1-net:
+    name: pdi-proj_nebula1-net
     driver: bridge
