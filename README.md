@@ -6,6 +6,9 @@ A benchmark and comparative study of graph databases and provenance data models 
 
 > Which graph database and modelling choices scale best for a large, provenance-aware CTI knowledge graph?
 
+## Link to presentation video
+/// ВСТАВИТИ ЛІНК НА ВІДЕО
+
 ## System Overview
 
 ![alt text](doc/system.png)
@@ -55,10 +58,12 @@ All raw datasets are downloaded automatically by `src/etl/01_download_data.py` (
 ├── data/                           # Ignored in Git (raw/, processed/{nodes,edges,neo4j_ready,nebula_ready})
 ├── models/                         # Ignored in Git (trained CWE classifier)
 ├── results/                        # Collected benchmark CSVs and generated plots/
+├── doc/                            # Technical Report and pictures 
 ├── scripts/
 │   ├── load_neo4j.sh               # Offline bulk import via neo4j-admin
 │   ├── load_nebula.sh              # Cluster startup, schema creation & nebula-importer bulk load
 │   ├── nebula_import.yaml          # nebula-importer v3.4.0 column mapping (v2 schema)
+│   └── cleanup.sh                  # Stops containers and removes data and database volumes
 └── src/
     ├── queries.py                  # Shared Q1–Q7 workload (Cypher & nGQL)
     ├── etl/
