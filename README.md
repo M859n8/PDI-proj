@@ -7,7 +7,8 @@ A benchmark and comparative study of graph databases and provenance data models 
 > Which graph database and modelling choices scale best for a large, provenance-aware CTI knowledge graph?
 
 ## Link to presentation video
-/// ВСТАВИТИ ЛІНК НА ВІДЕО
+
+[Video Presentation](https://nextcloud.fit.vutbr.cz/s/AJ2xzPpHMYH8Tmb)
 
 ## System Overview
 
